@@ -1,4 +1,5 @@
 import "./style.css";
+import { buildHomePage } from "./home";
 import { createHeldKey } from "./keys";
 import {
   clearBook,
@@ -77,6 +78,7 @@ let personId = "";
 let bookQuery = "";
 let bookFilter: BookFilter = "all";
 let clearOpen = false;
+let homePreviewTab = "auditor";
 
 const nameDraft = { value: "" };
 const workDraft = { value: "" };
@@ -87,7 +89,7 @@ window.addEventListener("hashchange", () => {
   clearErrors();
   render();
   if (route === "home" || route === "run" || route === "activity" || route === "person") void loadChainRun();
-  if (route === "auditor" || route === "payslip" || route === "person") void loadViews();
+  if (route === "home" || route === "auditor" || route === "payslip" || route === "person") void loadViews();
 });
 
 render();
@@ -238,29 +240,28 @@ function page(): HTMLElement {
 
 function homePage(): HTMLElement {
   const people = markedPeople();
-  const job = nextJob(people);
-  const layout = el("div", "layout home");
-  const intro = el("div");
-  const heading = el("h1");
-  heading.textContent = book.period;
-  const lede = el("p", "lede");
-  lede.textContent = job.text;
-  const actions = el("div", "actions home-actions");
-  const next = document.createElement("a");
-  next.className = "button primary";
-  next.href = job.href;
-  next.textContent = job.label;
-  actions.append(next);
-  intro.append(heading, lede, deskFacts(people), actions);
-
-  const panel = el("section", "surface");
-  panel.setAttribute("aria-labelledby", "desk-heading");
-  const listHeading = el("h2");
-  listHeading.id = "desk-heading";
-  listHeading.textContent = "The staff list";
-  panel.append(listHeading, ledger(people, false));
-  layout.append(intro, panel);
-  return layout;
+  return buildHomePage({
+    period: book.period,
+    people,
+    job: nextJob(people),
+    chainRun,
+    views,
+    previewTab: homePreviewTab,
+    onSelectPreviewTab: (tab) => {
+      homePreviewTab = tab;
+      render();
+      document
+        .querySelector<HTMLButtonElement>(`button[data-preview-tab="${CSS.escape(tab)}"]`)
+        ?.focus();
+    },
+    onOpenPayslip: (name) => {
+      payslipName = name;
+    },
+    renderLedger: ledger,
+    renderFacts: deskFacts,
+    tickPhrase,
+    clerkMark,
+  });
 }
 
 function nextJob(people: Person[]): { href: string; label: string; text: string } {
@@ -1243,29 +1244,12 @@ function removeControl(person: Person): HTMLElement {
 
 function footer(): HTMLElement {
   const foot = el("footer", "foot");
-  const links = el("p", "foot-links");
-  const how = document.createElement("a");
-  how.href = "#/how";
-  how.textContent = "How a run works";
-  const limits = document.createElement("a");
-  limits.href = "#/limits";
-  limits.textContent = "Limits";
-  const activity = document.createElement("a");
-  activity.href = "#/activity";
-  activity.textContent = "Activity";
-  const settings = document.createElement("a");
-  settings.href = "#/settings";
-  settings.textContent = "Settings";
-  links.append(
-    activity,
-    document.createTextNode(" "),
-    settings,
-    document.createTextNode(" "),
-    how,
-    document.createTextNode(" "),
-    limits,
-  );
-  const text = el("p");
+  const grid = el("div", "foot-grid");
+
+  const brandCol = el("div", "foot-brand");
+  const word = el("p", "foot-word");
+  word.textContent = "Paybook";
+  const text = el("p", "foot-note");
   text.append(
     document.createTextNode(
       "Paybook is a testnet prototype for Stellar Hacks: Full Orbit. On-chain proofs from the confidential-token library are not yet zero-knowledge. ",
@@ -1277,7 +1261,57 @@ function footer(): HTMLElement {
   link.target = "_blank";
   link.rel = "noreferrer";
   text.append(link, document.createTextNode("."));
-  foot.append(links, text);
+  brandCol.append(word, text);
+
+  const navGroups = el("div", "foot-nav-groups");
+
+  const workNav = el("nav", "foot-col");
+  workNav.setAttribute("aria-label", "Workspace pages");
+  const workHeading = el("p", "foot-col-title");
+  workHeading.textContent = "Workspace";
+  const workLinks = el("ul", "foot-list");
+  workLinks.setAttribute("role", "list");
+  for (const [href, label] of [
+    ["#/", "Home"],
+    ["#/book", "Book"],
+    ["#/join", "Join"],
+    ["#/run", "Run"],
+    ["#/auditor", "Auditor"],
+    ["#/payslip", "Payslip"],
+  ]) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = href;
+    a.textContent = label;
+    li.append(a);
+    workLinks.append(li);
+  }
+  workNav.append(workHeading, workLinks);
+
+  const refNav = el("nav", "foot-col");
+  refNav.setAttribute("aria-label", "Reference and settings");
+  const refHeading = el("p", "foot-col-title");
+  refHeading.textContent = "Records and reference";
+  const refLinks = el("ul", "foot-list");
+  refLinks.setAttribute("role", "list");
+  for (const [href, label] of [
+    ["#/activity", "Activity"],
+    ["#/settings", "Settings"],
+    ["#/how", "How a run works"],
+    ["#/limits", "Limits"],
+  ]) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = href;
+    a.textContent = label;
+    li.append(a);
+    refLinks.append(li);
+  }
+  refNav.append(refHeading, refLinks);
+
+  navGroups.append(workNav, refNav);
+  grid.append(brandCol, navGroups);
+  foot.append(grid);
   return foot;
 }
 
