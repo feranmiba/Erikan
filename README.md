@@ -19,6 +19,17 @@ Open http://localhost:5173
 
 Home is the desk for the current period. Book, Join, Run, Auditor, and Payslip are the working pages. A person’s name opens their record. Activity, Settings, How a run works, and Limits are linked in the footer.
 
+## Demo run
+
+This repo includes the public December 2026 testnet run:
+
+- `public/run.json` has the employer account, staff accounts, amounts, and transfer hashes.
+- `public/views.json` has the auditor lines and payslips opened from those transfers.
+
+After `npm install` and `npm run dev`, open Auditor and Payslip. You do not need the pay scripts to read that demo. Secrets stay in `.pay-run/`, which is not part of the repo.
+
+To pay a new period yourself, follow the steps below.
+
 ## Pay run
 
 The script lives in this repo. It uses the confidential-token demo, which is not committed (it is installed under `spike/`).
@@ -60,7 +71,7 @@ Accounts and secrets are written to `.pay-run/` and are not part of the repo. Th
 spike/stellar-confidential-token-demo/node_modules/.bin/tsx scripts/views.ts
 ```
 
-Then open Auditor and Payslip in the book.
+Then open Auditor and Payslip in the book. That rewrites `public/views.json` from the latest run.
 
 ## What is not built yet
 

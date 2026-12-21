@@ -1,0 +1,36 @@
+{
+  "period": "December 2026",
+  "auditor": "Demo auditor 0 on the testnet token",
+  "payments": [
+    {
+      "name": "Chioma Eze",
+      "work": "Nurse",
+      "amount": "250",
+      "transferTx": "d158d1e8ff858106045c94b36aa6a89adfbb028399dae0bac0d33832d2628af4"
+    },
+    {
+      "name": "Ibrahim Musa",
+      "work": "Guard",
+      "amount": "150",
+      "transferTx": "0b29e685decb143ca13d962e958f7d3ccabcd0b424c1b36a104b9aaf7cb138bd"
+    }
+  ],
+  "payslips": [
+    {
+      "name": "Chioma Eze",
+      "work": "Nurse",
+      "amount": "250",
+      "transferTx": "d158d1e8ff858106045c94b36aa6a89adfbb028399dae0bac0d33832d2628af4",
+      "otherName": "Ibrahim Musa",
+      "otherKeyOpenedOtherAmount": false
+    },
+    {
+      "name": "Ibrahim Musa",
+      "work": "Guard",
+      "amount": "150",
+      "transferTx": "0b29e685decb143ca13d962e958f7d3ccabcd0b424c1b36a104b9aaf7cb138bd",
+      "otherName": "Chioma Eze",
+      "otherKeyOpenedOtherAmount": false
+    }
+  ]
+}

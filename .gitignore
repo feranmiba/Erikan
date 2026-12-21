@@ -3,6 +3,4 @@ dist
 .DS_Store
 spike
 .pay-run
-public/views.json
-public/run.json
 *.local

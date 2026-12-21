@@ -155,9 +155,13 @@ function titleFor(current: Route): string {
   return "The book, Paybook";
 }
 
+function publicFile(name: string): string {
+  return `${import.meta.env.BASE_URL}${name}`;
+}
+
 async function loadViews(): Promise<void> {
   try {
-    const response = await fetch("/views.json");
+    const response = await fetch(publicFile("views.json"));
     if (!response.ok) throw new Error("missing");
     views = (await response.json()) as Views;
     viewsError = "";
@@ -170,7 +174,7 @@ async function loadViews(): Promise<void> {
 
 async function loadChainRun(): Promise<void> {
   try {
-    const response = await fetch("/run.json");
+    const response = await fetch(publicFile("run.json"));
     if (!response.ok) throw new Error("missing");
     chainRun = (await response.json()) as ChainRun;
   } catch {
@@ -1020,7 +1024,7 @@ function auditorPage(): HTMLElement {
   heading.textContent = "What the auditor can read";
   const lede = el("p", "lede");
   lede.textContent =
-    "Payments from the latest run, opened from the chain events with the testnet demo auditor key. The amounts are not in the public event itself.";
+    "Payments from the latest run, opened from the chain events with the testnet demo auditor key. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this view does not claim that salaries are private on-chain.";
   intro.append(heading, lede);
   const panel = el("section", "surface");
   if (!views) {

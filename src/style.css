@@ -349,6 +349,7 @@ button:disabled {
 .ledger {
   display: grid;
   gap: 0;
+  min-width: 0;
 }
 
 .ledger-head,
@@ -587,6 +588,10 @@ button:disabled {
   align-items: start;
 }
 
+.home-hero > * {
+  min-width: 0;
+}
+
 .home-title {
   font-size: clamp(2.5rem, 4.6vw, 4rem);
   line-height: 1.06;
@@ -615,6 +620,34 @@ button:disabled {
 .home-ledger-panel {
   display: grid;
   gap: var(--space-5);
+  min-width: 0;
+}
+
+.home-ledger-panel .ledger-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.home-ledger-panel .person,
+.home-ledger-panel .specimen {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+}
+
+.home-ledger-panel .person span[data-label],
+.home-ledger-panel .specimen span[data-label] {
+  display: block;
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  color: var(--text-muted);
+  font-size: 1rem;
 }
 
 .home-panel-head h2 {

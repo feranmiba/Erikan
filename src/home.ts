@@ -286,7 +286,7 @@ function visibilityShowcaseSection(props: HomePageProps): HTMLElement {
   heading.textContent = "One on-chain run, two different views";
   const body = el("p", "home-section-intro");
   body.textContent =
-    "When the confidential-token transfers settle on Stellar testnet, the amounts are not written in plain text inside the public event. Switch between the auditor view and each employee’s payslip below to see what each key can open.";
+    "Switch between the auditor view and each employee’s payslip to see what each key opens in this testnet run. On-chain proofs from the confidential-token library are not yet zero-knowledge, so Paybook does not claim that salaries are private on-chain.";
 
   const links = el("div", "actions home-inline-actions");
   const audLink = document.createElement("a");
@@ -432,7 +432,7 @@ function guaranteesSection(): HTMLElement {
     },
     {
       title: "Role-separated reading of the same ledger",
-      body: "The auditor view decodes every payment in the run for oversight, while each employee’s key decodes only their own transfer and cannot read a colleague’s salary.",
+      body: "The auditor view opens every payment in the run. In this demo, each employee’s key opens only that employee’s amount.",
     },
     {
       title: "Every payment links to the chain",
