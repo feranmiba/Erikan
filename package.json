@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "contract:test": "cargo test",
+    "contract:build": "stellar contract build"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.2.8",

@@ -1,20 +1,25 @@
 {
   "period": "December 2026",
   "employer": "GAP6D5ZTZWXSBASCRQCLKLBWYDZSBQR62FJ3G2K3YPZFPMLTR6GSTKAN",
+  "contractId": "CDIZS6SKLZR4QIX7JU2SNASTVUQUSUVHOZA6AEXOSBBX5PBPW7P7NAG4",
+  "contractRunId": 1,
+  "openRunTx": "10951b240b45347f2eafdc7f7a803231cd24eb2856bd0bc57c64c63a603e1461",
   "employees": [
     {
       "name": "Chioma Eze",
       "work": "Nurse",
       "account": "GCKRZ7UUWYSH7JBISCIAAZCK6WUW6D6QMPN7REAH3SW3HXQJEXIELX4C",
       "amount": "250",
-      "transferTx": "d158d1e8ff858106045c94b36aa6a89adfbb028399dae0bac0d33832d2628af4"
+      "transferTx": "d158d1e8ff858106045c94b36aa6a89adfbb028399dae0bac0d33832d2628af4",
+      "markPaidTx": "10eddfddf9f2afe7a5290a7fa0383cab0e0c86f986a19b3b133abcca61413ca2"
     },
     {
       "name": "Ibrahim Musa",
       "work": "Guard",
       "account": "GAXKASDUYRDGRQN3U7RQD3GRZTPIYHDVVUVAG3FYFFBZ44DBGAGJV3TS",
       "amount": "150",
-      "transferTx": "0b29e685decb143ca13d962e958f7d3ccabcd0b424c1b36a104b9aaf7cb138bd"
+      "transferTx": "0b29e685decb143ca13d962e958f7d3ccabcd0b424c1b36a104b9aaf7cb138bd",
+      "markPaidTx": "bba186638f67bdf23078b80a6ba04477f56244d3d0b4cc6e313fab8c7f71bb30"
     }
   ]
 }

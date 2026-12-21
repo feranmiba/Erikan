@@ -3,4 +3,6 @@ dist
 .DS_Store
 spike
 .pay-run
+target
+.stellar
 *.local

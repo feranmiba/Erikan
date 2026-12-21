@@ -11,6 +11,10 @@
  * The employer account is generated for this script. It is not the Freighter
  * employer. Secrets stay in .pay-run/.
  *
+ * After a transfer is on chain, the script marks that line paid on the
+ * Paybook run contract. The contract cannot see the confidential transfer.
+ * The script checks the transfer event first.
+ *
  * Usage, from the paybook root, after the confidential-token demo is installed
  * in spike/stellar-confidential-token-demo:
  *   spike/stellar-confidential-token-demo/node_modules/.bin/tsx scripts/pay-run.ts
@@ -20,6 +24,15 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  amountCommitment,
+  lineId,
+  loadPaybookDeployment,
+  markPaid,
+  newLineSalt,
+  openRun,
+  readStatus,
+} from "./paybook-contract.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DEMO = join(ROOT, "spike/stellar-confidential-token-demo");
@@ -65,6 +78,7 @@ const STAFF_PATH = join(RUN_DIR, "staff.json");
 const KEYS_DIR = join(RUN_DIR, "keys");
 const BROWSER_RUN_PATH = join(ROOT, "public/run.json");
 const DEPLOYMENT_PATH = join(DEMO, "deployments/testnet.json");
+const PAYBOOK_DEPLOYMENT_PATH = join(ROOT, "deployments/paybook.json");
 
 const RPC_URL = "https://soroban-testnet.stellar.org";
 const PASSPHRASE = "Test SDF Network ; September 2015";
@@ -101,6 +115,8 @@ type EmployeeRecord = Party & {
   work: string;
   amount: string;
   transferTx: string | null;
+  lineSalt: string;
+  markPaidTx: string | null;
 };
 
 type RunFile = {
@@ -108,6 +124,9 @@ type RunFile = {
   fromLedger: number;
   employer: Party;
   employees: EmployeeRecord[];
+  contractId?: string;
+  contractRunId?: number;
+  openRunTx?: string;
 };
 
 type DeploymentFile = {
@@ -136,12 +155,16 @@ function saveRun(run: RunFile): void {
   const visible = {
     period: run.period,
     employer: run.employer.publicKey,
+    contractId: run.contractId ?? null,
+    contractRunId: run.contractRunId ?? null,
+    openRunTx: run.openRunTx ?? null,
     employees: run.employees.map((employee) => ({
       name: employee.name,
       work: employee.work,
       account: employee.publicKey,
       amount: employee.amount,
       transferTx: employee.transferTx,
+      markPaidTx: employee.markPaidTx ?? null,
     })),
   };
   writeFileSync(PUBLIC_PATH, JSON.stringify(visible, null, 2));
@@ -295,6 +318,8 @@ async function createRun(fromLedger: number, staff: StaffFile): Promise<RunFile>
       work: person.work,
       amount: person.amount,
       transferTx: null,
+      lineSalt: newLineSalt(),
+      markPaidTx: null,
     });
   }
   const run: RunFile = { period: staff.period, fromLedger, employer, employees };
@@ -337,6 +362,70 @@ async function registerIfNeeded(
   console.log(`  ${party.name} registered ${result.hash}`);
 }
 
+function ensureLineSalts(run: RunFile): void {
+  let changed = false;
+  for (const employee of run.employees) {
+    if (!employee.lineSalt) {
+      employee.lineSalt = newLineSalt();
+      changed = true;
+    }
+    if (employee.markPaidTx === undefined) {
+      employee.markPaidTx = null;
+      changed = true;
+    }
+  }
+  if (changed) saveRun(run);
+}
+
+function employeeLineId(run: RunFile, employee: EmployeeRecord): Buffer {
+  return lineId(run.period, employee.publicKey, employee.lineSalt);
+}
+
+async function ensureContractRun(run: RunFile, contractId: string): Promise<void> {
+  if (run.contractRunId && run.contractId === contractId) return;
+  const opened = await openRun({
+    contractId,
+    employerSecret: run.employer.secret,
+    employerPublic: run.employer.publicKey,
+    period: run.period,
+    lineIds: run.employees.map((employee) => employeeLineId(run, employee)),
+    commitments: run.employees.map((employee) => amountCommitment(employee.amount, employee.lineSalt)),
+  });
+  run.contractId = contractId;
+  run.contractRunId = opened.runId;
+  run.openRunTx = opened.hash;
+  saveRun(run);
+  console.log(`  opened contract run ${opened.runId} ${opened.hash}`);
+}
+
+async function markPaidIfNeeded(
+  run: RunFile,
+  employee: EmployeeRecord,
+  contractId: string,
+  paidIds: Set<string>,
+): Promise<void> {
+  if (!employee.transferTx || !run.contractRunId) return;
+  const id = employeeLineId(run, employee).toString("hex");
+  if (paidIds.has(id)) {
+    if (!employee.markPaidTx) {
+      console.log(`  ${employee.name} already marked paid on the contract`);
+    }
+    return;
+  }
+  const hash = await markPaid({
+    contractId,
+    employerSecret: run.employer.secret,
+    employerPublic: run.employer.publicKey,
+    runId: run.contractRunId,
+    lineId: employeeLineId(run, employee),
+    transferTx: employee.transferTx,
+  });
+  employee.markPaidTx = hash;
+  paidIds.add(id);
+  saveRun(run);
+  console.log(`  ${employee.name} marked paid ${hash}`);
+}
+
 async function alreadyPaid(client: ChainClient, run: RunFile, employee: EmployeeRecord, token: string): Promise<string | null> {
   if (employee.transferTx) return employee.transferTx;
   const events = await fetchEvents(client, { startLedger: run.fromLedger, contractId: token });
@@ -354,6 +443,7 @@ async function main(): Promise<void> {
     throw new Error("--stop-after needs a whole number of 1 or more");
   }
   const deployment = loadDeployment();
+  const paybook = loadPaybookDeployment(PAYBOOK_DEPLOYMENT_PATH);
   const client = new ChainClient({
     rpcUrl: RPC_URL,
     networkPassphrase: PASSPHRASE,
@@ -387,6 +477,7 @@ async function main(): Promise<void> {
       console.log("\n[resume]");
       console.log(`employer ${run.employer.publicKey}`);
     }
+    ensureLineSalts(run);
 
     const employerKeys = keysFor(run.employer, addrF);
     console.log("\n[register]");
@@ -394,6 +485,15 @@ async function main(): Promise<void> {
     for (const employee of run.employees) {
       await registerIfNeeded(client, registerProver, employee, keysFor(employee, addrF));
     }
+
+    console.log("\n[contract run]");
+    await ensureContractRun(run, paybook.contractId);
+    const status = await readStatus({
+      contractId: paybook.contractId,
+      source: run.employer.publicKey,
+      runId: run.contractRunId!,
+    });
+    const paidIds = new Set(status.paid);
 
     console.log("\n[who is unpaid]");
     for (const employee of run.employees) {
@@ -407,11 +507,20 @@ async function main(): Promise<void> {
       } else {
         console.log(`  ${employee.name} not paid`);
       }
+      if (employee.transferTx) {
+        await markPaidIfNeeded(run, employee, paybook.contractId, paidIds);
+      }
     }
 
     const unpaid = run.employees.filter((employee) => !employee.transferTx);
     if (unpaid.length === 0) {
-      console.log("\nNothing to send. A second run did not pay anyone again.");
+      const after = await readStatus({
+        contractId: paybook.contractId,
+        source: run.employer.publicKey,
+        runId: run.contractRunId!,
+      });
+      console.log(`\nContract run ${run.contractRunId}: ${after.paid.length} paid, ${after.unpaid.length} unpaid.`);
+      console.log("Nothing to send. A second run did not pay anyone again.");
       return;
     }
 
@@ -472,6 +581,7 @@ async function main(): Promise<void> {
       saveRun(run);
       sent += 1;
       console.log(`\n[paid] ${employee.name} ${amount.toString()} ${result.hash}`);
+      await markPaidIfNeeded(run, employee, paybook.contractId, paidIds);
       await employerEngine.sync();
       if (sent >= stopAfter) {
         console.log(`\nStopped after ${sent} payment${sent === 1 ? "" : "s"}. Run again to continue.`);
