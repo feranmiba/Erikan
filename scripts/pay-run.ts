@@ -15,6 +15,8 @@
  * EriKan run contract. The contract cannot see the confidential transfer.
  * The script checks the transfer event first.
  *
+ * The command line and the pay server share runPayroll().
+ *
  * Usage, from the paybook root, after the confidential-token demo is installed
  * in spike/stellar-confidential-token-demo:
  *   spike/stellar-confidential-token-demo/node_modules/.bin/tsx scripts/pay-run.ts
@@ -22,7 +24,7 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   amountCommitment,
@@ -85,6 +87,18 @@ const PASSPHRASE = "Test SDF Network ; September 2015";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const AUDITOR_ID = 0;
 
+export type PayrollEvent =
+  | { kind: "step"; text: string }
+  | { kind: "line"; name: string; account: string; state: "registered" | "checking" | "paid" | "skipped" | "marked"; tx?: string }
+  | { kind: "tx"; text: string; hash: string }
+  | { kind: "done"; text: string; contractId: string | null; openRunTx: string | null; skippedAll: boolean }
+  | { kind: "stopped"; text: string };
+
+export type PayrollOptions = {
+  stopAfter?: number;
+  onEvent?: (event: PayrollEvent) => void;
+};
+
 type StaffPerson = {
   name: string;
   work: string;
@@ -134,8 +148,21 @@ type DeploymentFile = {
   contracts: { token: string; verifier: string; auditor: string };
 };
 
-const stopArg = process.argv.find((arg) => arg.startsWith("--stop-after="));
-const stopAfter = stopArg ? Number(stopArg.split("=")[1]) : Number.POSITIVE_INFINITY;
+let report: (event: PayrollEvent) => void = () => {};
+
+function emit(event: PayrollEvent): void {
+  report(event);
+  if (event.kind === "step" || event.kind === "done" || event.kind === "stopped") {
+    console.log(event.text);
+    return;
+  }
+  if (event.kind === "tx") {
+    console.log(`  ${event.text} ${event.hash}`);
+    return;
+  }
+  const tx = event.tx ? ` ${event.tx}` : "";
+  console.log(`  ${event.name} ${event.state}${tx}`);
+}
 
 function loadDeployment(): DeploymentFile {
   if (!existsSync(DEPLOYMENT_PATH)) {
@@ -149,10 +176,8 @@ function loadRun(): RunFile | null {
   return JSON.parse(readFileSync(RUN_PATH, "utf8")) as RunFile;
 }
 
-function saveRun(run: RunFile): void {
-  mkdirSync(RUN_DIR, { recursive: true });
-  writeFileSync(RUN_PATH, JSON.stringify(run, null, 2), { mode: 0o600 });
-  const visible = {
+function publicRecord(run: RunFile) {
+  return {
     period: run.period,
     employer: run.employer.publicKey,
     contractId: run.contractId ?? null,
@@ -162,11 +187,16 @@ function saveRun(run: RunFile): void {
       name: employee.name,
       work: employee.work,
       account: employee.publicKey,
-      amount: employee.amount,
       transferTx: employee.transferTx,
       markPaidTx: employee.markPaidTx ?? null,
     })),
   };
+}
+
+function saveRun(run: RunFile): void {
+  mkdirSync(RUN_DIR, { recursive: true });
+  writeFileSync(RUN_PATH, JSON.stringify(run, null, 2), { mode: 0o600 });
+  const visible = publicRecord(run);
   writeFileSync(PUBLIC_PATH, JSON.stringify(visible, null, 2));
   writeFileSync(BROWSER_RUN_PATH, JSON.stringify(visible, null, 2));
 }
@@ -302,7 +332,7 @@ async function createRun(fromLedger: number, staff: StaffFile): Promise<RunFile>
         throw new Error(`The key file for ${person.name} does not match the staff list.`);
       }
       party = { name: person.name, publicKey: held.publicKey, secret: held.secret, sk: held.sk };
-      console.log(`${person.name} using their own key ${party.publicKey}`);
+      emit({ kind: "step", text: `${person.name} is using their own key.` });
     } else if (person.account) {
       throw new Error(
         `${person.name} joined with ${person.account}, but their key file is not in .pay-run/keys/.`,
@@ -310,7 +340,7 @@ async function createRun(fromLedger: number, staff: StaffFile): Promise<RunFile>
     } else {
       party = newParty(person.name);
       saveHeldKey(person, party);
-      console.log(`${person.name} had no key file, so this script created ${party.publicKey}`);
+      emit({ kind: "step", text: `${person.name} had no key file, so this run created an account.` });
     }
     await friendbotFund(party.publicKey);
     employees.push({
@@ -324,10 +354,7 @@ async function createRun(fromLedger: number, staff: StaffFile): Promise<RunFile>
   }
   const run: RunFile = { period: staff.period, fromLedger, employer, employees };
   saveRun(run);
-  console.log(`employer ${employer.publicKey}`);
-  for (const employee of employees) {
-    console.log(`${employee.name} ${employee.publicKey} amount ${employee.amount}`);
-  }
+  emit({ kind: "step", text: `Employer account ${employer.publicKey}` });
   return run;
 }
 
@@ -346,9 +373,15 @@ async function registerIfNeeded(
   keys: KeyPair,
 ): Promise<void> {
   if (await client.isRegistered(party.publicKey)) {
-    console.log(`  ${party.name} already registered`);
+    emit({
+      kind: "line",
+      name: party.name,
+      account: party.publicKey,
+      state: "registered",
+    });
     return;
   }
+  emit({ kind: "step", text: `Registering ${party.name}.` });
   const witness = buildRegisterWitness(keys, party.publicKey);
   const { proof } = await prover.prove(witness.inputs);
   const result = await submitRegister(
@@ -359,7 +392,13 @@ async function registerIfNeeded(
     witness,
     proof,
   );
-  console.log(`  ${party.name} registered ${result.hash}`);
+  emit({
+    kind: "line",
+    name: party.name,
+    account: party.publicKey,
+    state: "registered",
+    tx: result.hash,
+  });
 }
 
 function ensureLineSalts(run: RunFile): void {
@@ -395,7 +434,7 @@ async function ensureContractRun(run: RunFile, contractId: string): Promise<void
   run.contractRunId = opened.runId;
   run.openRunTx = opened.hash;
   saveRun(run);
-  console.log(`  opened contract run ${opened.runId} ${opened.hash}`);
+  emit({ kind: "tx", text: `Opened contract run ${opened.runId}`, hash: opened.hash });
 }
 
 async function markPaidIfNeeded(
@@ -408,7 +447,12 @@ async function markPaidIfNeeded(
   const id = employeeLineId(run, employee).toString("hex");
   if (paidIds.has(id)) {
     if (!employee.markPaidTx) {
-      console.log(`  ${employee.name} already marked paid on the contract`);
+      emit({
+        kind: "line",
+        name: employee.name,
+        account: employee.publicKey,
+        state: "marked",
+      });
     }
     return;
   }
@@ -423,7 +467,13 @@ async function markPaidIfNeeded(
   employee.markPaidTx = hash;
   paidIds.add(id);
   saveRun(run);
-  console.log(`  ${employee.name} marked paid ${hash}`);
+  emit({
+    kind: "line",
+    name: employee.name,
+    account: employee.publicKey,
+    state: "marked",
+    tx: hash,
+  });
 }
 
 async function alreadyPaid(client: ChainClient, run: RunFile, employee: EmployeeRecord, token: string): Promise<string | null> {
@@ -438,10 +488,12 @@ async function alreadyPaid(client: ChainClient, run: RunFile, employee: Employee
   return found?.txHash ?? null;
 }
 
-async function main(): Promise<void> {
-  if (stopArg && (!Number.isInteger(stopAfter) || stopAfter < 1)) {
+export async function runPayroll(options: PayrollOptions = {}): Promise<{ stopped: boolean }> {
+  const stopAfter = options.stopAfter ?? Number.POSITIVE_INFINITY;
+  if (stopAfter !== Number.POSITIVE_INFINITY && (!Number.isInteger(stopAfter) || stopAfter < 1)) {
     throw new Error("--stop-after needs a whole number of 1 or more");
   }
+  report = options.onEvent ?? (() => {});
   const deployment = loadDeployment();
   const paybook = loadPaybookDeployment(PAYBOOK_DEPLOYMENT_PATH);
   const client = new ChainClient({
@@ -462,7 +514,7 @@ async function main(): Promise<void> {
     const staff = loadStaff();
     let run = loadRun();
     if (run && staff && !sameStaff(run, staff)) {
-      console.log("\n[new staff list]");
+      emit({ kind: "step", text: "The staff list changed, so this is a new run." });
       archiveRun();
       run = null;
     }
@@ -471,22 +523,22 @@ async function main(): Promise<void> {
         throw new Error("Save the staff list from the book as .pay-run/staff.json, then run this script.");
       }
       const ledger = await client.latestLedger();
-      console.log("\n[new run]");
+      emit({ kind: "step", text: "Starting a new run." });
       run = await createRun(ledger, staff);
     } else {
-      console.log("\n[resume]");
-      console.log(`employer ${run.employer.publicKey}`);
+      emit({ kind: "step", text: "Continuing the run already on this computer." });
+      emit({ kind: "step", text: `Employer account ${run.employer.publicKey}` });
     }
     ensureLineSalts(run);
 
     const employerKeys = keysFor(run.employer, addrF);
-    console.log("\n[register]");
+    emit({ kind: "step", text: "Checking confidential accounts." });
     await registerIfNeeded(client, registerProver, run.employer, employerKeys);
     for (const employee of run.employees) {
       await registerIfNeeded(client, registerProver, employee, keysFor(employee, addrF));
     }
 
-    console.log("\n[contract run]");
+    emit({ kind: "step", text: "Opening the contract run if needed." });
     await ensureContractRun(run, paybook.contractId);
     const status = await readStatus({
       contractId: paybook.contractId,
@@ -495,17 +547,34 @@ async function main(): Promise<void> {
     });
     const paidIds = new Set(status.paid);
 
-    console.log("\n[who is unpaid]");
+    emit({ kind: "step", text: "Checking who is already paid." });
     for (const employee of run.employees) {
       const tx = await alreadyPaid(client, run, employee, deployment.contracts.token);
       if (tx && employee.transferTx !== tx) {
         employee.transferTx = tx;
         saveRun(run);
-        console.log(`  ${employee.name} found on chain ${tx}`);
+        emit({
+          kind: "line",
+          name: employee.name,
+          account: employee.publicKey,
+          state: "paid",
+          tx,
+        });
       } else if (tx) {
-        console.log(`  ${employee.name} already paid ${tx}`);
+        emit({
+          kind: "line",
+          name: employee.name,
+          account: employee.publicKey,
+          state: "skipped",
+          tx,
+        });
       } else {
-        console.log(`  ${employee.name} not paid`);
+        emit({
+          kind: "line",
+          name: employee.name,
+          account: employee.publicKey,
+          state: "checking",
+        });
       }
       if (employee.transferTx) {
         await markPaidIfNeeded(run, employee, paybook.contractId, paidIds);
@@ -519,9 +588,14 @@ async function main(): Promise<void> {
         source: run.employer.publicKey,
         runId: run.contractRunId!,
       });
-      console.log(`\nContract run ${run.contractRunId}: ${after.paid.length} paid, ${after.unpaid.length} unpaid.`);
-      console.log("Nothing to send. A second run did not pay anyone again.");
-      return;
+      emit({
+        kind: "done",
+        text: `Nothing to send. ${after.paid.length} paid, ${after.unpaid.length} unpaid. A second run did not pay anyone again.`,
+        contractId: run.contractId ?? paybook.contractId,
+        openRunTx: run.openRunTx ?? null,
+        skippedAll: true,
+      });
+      return { stopped: false };
     }
 
     const employerEngine = new StateEngine({
@@ -540,7 +614,7 @@ async function main(): Promise<void> {
     }
     if (employerState.spendable.v < needed) {
       const shortfall = needed - employerState.spendable.v;
-      console.log(`\n[deposit] ${shortfall.toString()}`);
+      emit({ kind: "step", text: "Depositing testnet funds for the unpaid lines." });
       await submitDeposit(
         client,
         signerFor(run.employer),
@@ -558,6 +632,7 @@ async function main(): Promise<void> {
     let sent = 0;
     for (const employee of unpaid) {
       const amount = BigInt(employee.amount);
+      emit({ kind: "step", text: `Paying ${employee.name}.` });
       const { v, r } = await employerEngine.spendableForProof();
       const witness = buildTransferWitness({
         keys: employerKeys,
@@ -580,23 +655,53 @@ async function main(): Promise<void> {
       employee.transferTx = result.hash;
       saveRun(run);
       sent += 1;
-      console.log(`\n[paid] ${employee.name} ${amount.toString()} ${result.hash}`);
+      emit({
+        kind: "line",
+        name: employee.name,
+        account: employee.publicKey,
+        state: "paid",
+        tx: result.hash,
+      });
       await markPaidIfNeeded(run, employee, paybook.contractId, paidIds);
       await employerEngine.sync();
       if (sent >= stopAfter) {
-        console.log(`\nStopped after ${sent} payment${sent === 1 ? "" : "s"}. Run again to continue.`);
-        process.exitCode = 2;
-        return;
+        emit({
+          kind: "stopped",
+          text: `Stopped after ${sent} payment${sent === 1 ? "" : "s"}. Run again to continue.`,
+        });
+        return { stopped: true };
       }
     }
-    console.log("\nRun complete. Run the script again to see both payments skipped.");
+    emit({
+      kind: "done",
+      text: "Run complete. Run payroll again to see the paid lines skipped.",
+      contractId: run.contractId ?? paybook.contractId,
+      openRunTx: run.openRunTx ?? null,
+      skippedAll: false,
+    });
+    return { stopped: false };
   } finally {
+    report = () => {};
     await Promise.all([registerProver.destroy(), transferProver.destroy()]);
   }
 }
 
-main().catch((error: unknown) => {
-  console.error("\nPay run failed.");
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+function startedFromCli(): boolean {
+  const invoked = process.argv[1];
+  if (!invoked) return false;
+  return fileURLToPath(import.meta.url) === resolve(invoked);
+}
+
+if (startedFromCli()) {
+  const stopArg = process.argv.find((arg) => arg.startsWith("--stop-after="));
+  const stopAfter = stopArg ? Number(stopArg.split("=")[1]) : Number.POSITIVE_INFINITY;
+  runPayroll({ stopAfter })
+    .then((result) => {
+      if (result.stopped) process.exitCode = 2;
+    })
+    .catch((error: unknown) => {
+      console.error("\nPay run failed.");
+      console.error(error instanceof Error ? error.message : error);
+      process.exit(1);
+    });
+}

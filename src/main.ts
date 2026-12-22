@@ -29,20 +29,6 @@ type Route =
 
 type BookFilter = "all" | "waiting" | "unpaid" | "paid";
 
-type PaymentView = {
-  name: string;
-  work: string;
-  amount: string;
-  transferTx: string;
-};
-
-type Views = {
-  period: string;
-  auditor: string;
-  payments: PaymentView[];
-  payslips: Array<PaymentView & { otherName: string; otherKeyOpenedOtherAmount: boolean }>;
-};
-
 type ChainRun = {
   period: string;
   employer: string;
@@ -53,7 +39,6 @@ type ChainRun = {
     name: string;
     work: string;
     account: string;
-    amount: string;
     transferTx: string | null;
     markPaidTx?: string | null;
   }>;
@@ -74,15 +59,17 @@ let joinFor = "";
 let staffError = "";
 let removeId = "";
 let freshId = "";
-let views: Views | null = null;
-let viewsError = "";
 let chainRun: ChainRun | null = null;
-let payslipName = "";
 let personId = "";
 let bookQuery = "";
 let bookFilter: BookFilter = "all";
 let clearOpen = false;
-let homePreviewTab = "auditor";
+let payServer: "unknown" | "ready" | "missing" = "unknown";
+let payrollRunning = false;
+let payrollError = "";
+let payrollDone = "";
+let payrollSteps: Array<{ text: string; href: string | null }> = [];
+const payrollPaid = new Set<string>();
 
 const nameDraft = { value: "" };
 const workDraft = { value: "" };
@@ -93,12 +80,12 @@ window.addEventListener("hashchange", () => {
   clearErrors();
   render();
   if (route === "home" || route === "run" || route === "activity" || route === "person") void loadChainRun();
-  if (route === "home" || route === "auditor" || route === "payslip" || route === "person") void loadViews();
+  if (route === "run") void checkPayServer();
 });
 
 render();
-void loadViews();
 void loadChainRun();
+if (route === "run") void checkPayServer();
 
 function readRoute(): Route {
   const hash = window.location.hash.replace(/^#\/?/, "");
@@ -161,19 +148,6 @@ function titleFor(current: Route): string {
 
 function publicFile(name: string): string {
   return `${import.meta.env.BASE_URL}${name}`;
-}
-
-async function loadViews(): Promise<void> {
-  try {
-    const response = await fetch(publicFile("views.json"));
-    if (!response.ok) throw new Error("missing");
-    views = (await response.json()) as Views;
-    viewsError = "";
-  } catch {
-    views = null;
-    viewsError = "The payment views are not ready. Run the views script, then reload this page.";
-  }
-  render();
 }
 
 async function loadChainRun(): Promise<void> {
@@ -253,18 +227,6 @@ function homePage(): HTMLElement {
     people,
     job: nextJob(people),
     chainRun,
-    views,
-    previewTab: homePreviewTab,
-    onSelectPreviewTab: (tab) => {
-      homePreviewTab = tab;
-      render();
-      document
-        .querySelector<HTMLButtonElement>(`button[data-preview-tab="${CSS.escape(tab)}"]`)
-        ?.focus();
-    },
-    onOpenPayslip: (name) => {
-      payslipName = name;
-    },
     renderLedger: ledger,
     renderFacts: homeFacts,
     tickPhrase,
@@ -300,9 +262,9 @@ function nextJob(people: Person[]): { href: string; label: string; text: string 
     };
   }
   return {
-    href: "#/auditor",
-    label: "Open Auditor",
-    text: "Every line in this book is paid. Open Auditor to read the amounts.",
+    href: "#/activity",
+    label: "Open Activity",
+    text: "Every line in this book is paid. Open Activity to inspect the transfers.",
   };
 }
 
@@ -344,6 +306,16 @@ function fact(labelText: string, value: string): HTMLElement {
   return row;
 }
 
+async function checkPayServer(): Promise<void> {
+  try {
+    const response = await fetch("/api/health");
+    payServer = response.ok ? "ready" : "missing";
+  } catch {
+    payServer = "missing";
+  }
+  if (route === "run") render();
+}
+
 function howPage(): HTMLElement {
   const layout = el("div", "layout");
   const intro = el("div");
@@ -351,7 +323,7 @@ function howPage(): HTMLElement {
   heading.textContent = "How a run works";
   const lede = el("p", "lede");
   lede.textContent =
-    "The employer keeps the book. Each person keeps their own keys. The pay script sends the testnet transfers.";
+    "The employer keeps the book. Each person keeps their own keys. Run payroll sends the testnet transfers.";
   intro.append(heading, lede);
 
   const panel = el("section", "surface");
@@ -366,11 +338,11 @@ function howPage(): HTMLElement {
     ),
     howBlock(
       "Pay the unpaid lines",
-      "On Run, download the staff list. It has public accounts only. Save it with the key files, then run the pay script. If the run stops, start it again. Anyone already paid is skipped.",
+      "On Run, press Run payroll. The pay server on this computer pays each unpaid line. If the run stops, press it again. Anyone already paid is skipped.",
     ),
     howBlock(
       "Read the payments",
-      "Auditor opens every amount from the chain events with the testnet demo auditor key. Payslip opens one person’s amount with that person’s key.",
+      "Auditor opens every amount with the testnet demo auditor key. Payslip opens one person’s amount with that person’s key. This site does not publish those amounts.",
     ),
   );
   layout.append(intro, panel);
@@ -401,7 +373,7 @@ function limitsPage(): HTMLElement {
   panel.append(
     howBlock(
       "The browser does not send the payments",
-      "Book, Join, and Run prepare the staff list and the keys. The pay script submits the confidential transfers.",
+      "Book and Join prepare the staff list and the keys. Run payroll sends those files to the pay server on this computer, and that server submits the confidential transfers.",
     ),
     howBlock(
       "The proofs are not yet zero-knowledge",
@@ -412,8 +384,8 @@ function limitsPage(): HTMLElement {
       "Accounts are registered under auditor 0 on the shared testnet token. The employer does not hold a private auditor key.",
     ),
     howBlock(
-      "The December names and amounts are demo values",
-      "The staff names and amounts in the December run are demo values. The accounts, transfers, and contract marks are on Stellar testnet.",
+      "The December amounts are not published",
+      "The staff names in the December run are demo values. The amounts are not published on this site. The accounts, transfers, and contract marks are on Stellar testnet.",
     ),
   );
   const note = el("p", "quiet");
@@ -762,14 +734,14 @@ function runPage(): HTMLElement {
   const lede = el("p", "lede");
   lede.textContent =
     book.people.length === 0
-      ? "This page prepares a pay run from the staff list in this browser."
-      : `${book.period} pays lines that have an amount and an account, and that are not yet marked paid. Starting the script again skips anyone already paid.`;
+      ? "This page pays the staff list in this browser."
+      : `${book.period} pays lines that have an amount and an account, and that are not yet marked paid. Pressing Run payroll again skips anyone already paid.`;
   intro.append(heading, lede);
 
   const panel = el("section", "surface");
   if (book.people.length === 0) {
     const empty = el("p", "empty");
-    empty.textContent = "The book has no one in it yet. Add people on Book, then return here to download the staff list.";
+    empty.textContent = "The book has no one in it yet. Add people on Book, then return here to run payroll.";
     const actions = el("div", "actions");
     const bookLink = document.createElement("a");
     bookLink.className = "button primary";
@@ -791,15 +763,29 @@ function runPage(): HTMLElement {
   const note = el("div", "note");
   const noteText = el("p");
   noteText.textContent =
-    "Download the staff list and save it as .pay-run/staff.json. Put each person’s key file in .pay-run/keys/. The staff list has public accounts only. Then run the pay script. A stopped run continues from the same files.";
+    "Run payroll sends the staff list and the keys held in this browser to the pay server on this computer. That server pays each unpaid line on Stellar testnet. A second press skips anyone already paid.";
   note.append(noteText);
+  const demo = el("p", "quiet");
+  demo.textContent =
+    "Testnet prototype. The keys stay on this computer. Amounts from this run are not published on the site.";
+  note.append(demo);
   intro.append(note);
 
   const actions = el("div", "actions");
+  const runButton = document.createElement("button");
+  runButton.type = "button";
+  runButton.className = "primary";
+  runButton.textContent = payrollRunning ? "Paying…" : "Run payroll";
+  runButton.disabled = payrollRunning || payServer === "missing";
+  runButton.addEventListener("click", () => {
+    void startPayroll();
+  });
+  actions.append(runButton);
+
   const downloadStaff = document.createElement("button");
   downloadStaff.type = "button";
-  downloadStaff.className = "primary";
   downloadStaff.textContent = "Download the staff list";
+  downloadStaff.disabled = payrollRunning;
   downloadStaff.addEventListener("click", () => {
     const ready = staffReady();
     if (ready.error) {
@@ -821,6 +807,7 @@ function runPage(): HTMLElement {
     const downloadKeys = document.createElement("button");
     downloadKeys.type = "button";
     downloadKeys.textContent = "Download key files held here";
+    downloadKeys.disabled = payrollRunning;
     downloadKeys.addEventListener("click", () => {
       for (const person of heldPeople) {
         const held = keys[person.id];
@@ -836,9 +823,32 @@ function runPage(): HTMLElement {
     actions.append(downloadKeys);
   }
   panel.append(actions);
+  if (payServer === "missing") {
+    panel.append(
+      errorText(
+        "The pay server is not running on this computer. Start the app with npm run dev, then press Run payroll.",
+      ),
+    );
+  }
   if (staffError) panel.append(errorText(staffError));
+  if (payrollError) panel.append(errorText(payrollError));
+  if (payrollDone) {
+    const done = el("p", "quiet");
+    done.textContent = payrollDone;
+    panel.append(done);
+  }
+  if (payrollSteps.length > 0) panel.append(payrollFeed());
 
-  if (chainRun) {
+  if (chainRun?.contractId) {
+    const contract = el("p", "quiet");
+    const link = document.createElement("a");
+    link.href = `https://lab.stellar.org/r/testnet/contract/${chainRun.contractId}`;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    link.textContent = chainRun.contractId;
+    contract.append(document.createTextNode("Contract "), link);
+    panel.append(contract);
+  } else if (chainRun) {
     const chainNote = el("p", "quiet");
     const paid = chainRun.employees.filter((employee) => employee.transferTx).length;
     chainNote.textContent = `The latest testnet run paid ${paid} of ${chainRun.employees.length} people. Open Activity to inspect the transfers.`;
@@ -850,13 +860,167 @@ function runPage(): HTMLElement {
   return layout;
 }
 
+function payrollFeed(): HTMLElement {
+  const feed = el("ol", "run-feed");
+  feed.setAttribute("aria-live", "polite");
+  for (const step of payrollSteps) {
+    const item = document.createElement("li");
+    item.append(document.createTextNode(step.text));
+    if (step.href) {
+      const link = document.createElement("a");
+      link.href = step.href;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.textContent = "Open the transaction";
+      item.append(document.createTextNode(" "), link);
+    }
+    feed.append(item);
+  }
+  return feed;
+}
+
+function explorerTxUrl(hash: string): string {
+  return `https://stellar.expert/explorer/testnet/tx/${hash}`;
+}
+
+function pushPayrollStep(text: string, hash?: string): void {
+  payrollSteps = [...payrollSteps, { text, href: hash ? explorerTxUrl(hash) : null }];
+}
+
+function handlePayrollEvent(event: {
+  kind?: string;
+  text?: string;
+  name?: string;
+  account?: string;
+  state?: string;
+  tx?: string;
+  hash?: string;
+  skippedAll?: boolean;
+}): void {
+  if (event.kind === "step" && event.text) {
+    pushPayrollStep(event.text);
+  } else if (event.kind === "tx" && event.text && event.hash) {
+    pushPayrollStep(event.text, event.hash);
+  } else if (event.kind === "line" && event.name && event.state) {
+    if ((event.state === "paid" || event.state === "skipped") && event.account) {
+      payrollPaid.add(event.account);
+    }
+    const labels: Record<string, string> = {
+      registered: `${event.name} is registered.`,
+      checking: `${event.name} is not paid yet.`,
+      paid: `${event.name} is paid.`,
+      skipped: `${event.name} was already paid, so this run skipped that line.`,
+      marked: `${event.name} is marked paid on the contract.`,
+    };
+    const text = labels[event.state] ?? `${event.name}: ${event.state}`;
+    pushPayrollStep(text, event.tx);
+  } else if (event.kind === "done" && event.text) {
+    payrollDone = event.text;
+  } else if (event.kind === "stopped" && event.text) {
+    payrollDone = event.text;
+  } else if (event.kind === "error" && event.text) {
+    payrollError = event.text;
+  }
+  render();
+}
+
+async function readPayrollStream(response: Response): Promise<void> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("The pay server sent no progress.");
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split("\n\n");
+    buffer = parts.pop() ?? "";
+    for (const part of parts) {
+      const line = part.split("\n").find((item) => item.startsWith("data: "));
+      if (!line) continue;
+      handlePayrollEvent(JSON.parse(line.slice(6)) as Parameters<typeof handlePayrollEvent>[0]);
+    }
+  }
+}
+
+async function startPayroll(): Promise<void> {
+  if (payrollRunning) return;
+  const ready = staffReady();
+  if (ready.error) {
+    staffError = ready.error;
+    payrollError = "";
+    render();
+    return;
+  }
+  const missingKey = book.people.find((person) => !keys[person.id] || keys[person.id]?.publicKey !== person.account);
+  if (missingKey) {
+    staffError = `${missingKey.name}’s key is not in this browser. Create it on Join on this computer.`;
+    render();
+    return;
+  }
+  staffError = "";
+  payrollError = "";
+  payrollDone = "";
+  payrollSteps = [];
+  payrollPaid.clear();
+  payrollRunning = true;
+  render();
+  try {
+    const response = await fetch("/api/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        period: book.period,
+        people: ready.people,
+        keys: book.people.map((person) => {
+          const held = keys[person.id];
+          if (!held) throw new Error(`${person.name}’s key is not in this browser.`);
+          return {
+            name: person.name,
+            publicKey: held.publicKey,
+            secret: held.secret,
+            sk: held.sk,
+          };
+        }),
+      }),
+    });
+    if (response.status === 409 || response.status === 400) {
+      const body = (await response.json()) as { error?: string };
+      throw new Error(body.error || "The pay server refused this run.");
+    }
+    if (!response.ok) {
+      throw new Error("The pay server is not running on this computer. Start the app with npm run dev, then press Run payroll.");
+    }
+    await readPayrollStream(response);
+    if (!payrollError && !payrollDone) {
+      payrollDone = "The pay run finished.";
+    }
+    await loadChainRun();
+  } catch (error) {
+    payrollError =
+      error instanceof Error
+        ? error.message
+        : "The pay server is not running on this computer. Start the app with npm run dev, then press Run payroll.";
+    if (
+      !(error instanceof Error) ||
+      error instanceof TypeError ||
+      error.message.includes("pay server is not running")
+    ) {
+      payServer = "missing";
+    }
+  } finally {
+    payrollRunning = false;
+    render();
+  }
+}
+
 function staffReady(): { people: Array<{ name: string; work: string; amount: string; account: string }>; error: string } {
   if (book.people.length === 0) {
-    return { people: [], error: "Add people to the book before downloading the staff list." };
+    return { people: [], error: "Add people to the book before running payroll." };
   }
   const missingAmount = book.people.find((person) => !isAmount(person.amount));
   if (missingAmount) {
-    return { people: [], error: `${missingAmount.name} needs a whole amount before the staff list can be downloaded.` };
+    return { people: [], error: `${missingAmount.name} needs a whole amount before payroll can run.` };
   }
   const missingAccount = book.people.find((person) => !person.account);
   if (missingAccount) {
@@ -874,12 +1038,12 @@ function staffReady(): { people: Array<{ name: string; work: string; amount: str
 }
 
 function markedPeople(): Person[] {
-  if (!chainRun) return book.people;
   return book.people.map((person) => {
-    const paid = chainRun?.employees.some(
+    const paidOnChain = chainRun?.employees.some(
       (employee) => employee.account === person.account && employee.transferTx,
     );
-    return paid ? { ...person, paid: true } : person;
+    const paidNow = Boolean(person.account && payrollPaid.has(person.account));
+    return paidOnChain || paidNow ? { ...person, paid: true } : person;
   });
 }
 
@@ -903,7 +1067,7 @@ function activityPage(): HTMLElement {
   } else {
     const summary = el("p", "quiet");
     const paid = chainRun.employees.filter((employee) => employee.transferTx).length;
-    summary.textContent = `${chainRun.period}. Paid ${paid} of ${chainRun.employees.length}. Names and amounts are the demo staff list.`;
+    summary.textContent = `${chainRun.period}. Paid ${paid} of ${chainRun.employees.length}. Amounts are not published on this site.`;
     panel.append(summary, chainRunRecord(chainRun));
     const unpaid = chainRun.employees.filter((employee) => !employee.transferTx);
     if (unpaid.length > 0) {
@@ -1031,9 +1195,6 @@ function personPage(): HTMLElement {
     slip.className = "button primary";
     slip.href = "#/payslip";
     slip.textContent = "Open the payslip";
-    slip.addEventListener("click", () => {
-      payslipName = person.name;
-    });
     actions.append(slip);
   }
   const back = document.createElement("a");
@@ -1062,16 +1223,17 @@ function auditorPage(): HTMLElement {
   heading.textContent = "What the auditor can read";
   const lede = el("p", "lede");
   lede.textContent =
-    "Payments from the latest run, opened from the chain events with the testnet demo auditor key. Names and amounts are the demo staff list. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this view does not claim that salaries are private on-chain.";
+    "The auditor key opens every amount from the chain events. This site does not publish those amounts. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this view does not claim that salaries are private on-chain.";
   intro.append(heading, lede);
   const panel = el("section", "surface");
-  if (!views) {
-    const empty = el("p", "empty");
-    empty.textContent = viewsError || "Reading the payments.";
-    panel.append(empty);
-  } else {
-    panel.append(paymentList(views.payments, true));
-  }
+  const empty = el("p", "empty");
+  empty.textContent =
+    "Run scripts/views.ts after a pay run to open the amounts with the auditor key. The result stays in .pay-run/, not on this site.";
+  const activity = document.createElement("a");
+  activity.className = "button primary";
+  activity.href = "#/activity";
+  activity.textContent = "Inspect run activity";
+  panel.append(empty, activity);
   layout.append(intro, panel);
   return layout;
 }
@@ -1083,47 +1245,17 @@ function payslipPage(): HTMLElement {
   heading.textContent = "One payslip";
   const lede = el("p", "lede");
   lede.textContent =
-    "Each employee’s key opens that employee’s payment. The same key does not open the other person’s amount. Names and amounts are the demo staff list; each transfer hash opens on Stellar testnet.";
+    "Each employee’s key opens that employee’s payment. The same key does not open the other person’s amount. This site does not publish those amounts.";
   intro.append(heading, lede);
   const panel = el("section", "surface");
-  if (!views) {
-    const empty = el("p", "empty");
-    empty.textContent = viewsError || "Reading the payments.";
-    panel.append(empty);
-  } else {
-    if (!payslipName && views.payslips[0]) payslipName = views.payslips[0].name;
-    const choices = el("div", "actions");
-    for (const slip of views.payslips) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = slip.name;
-      if (slip.name === payslipName) button.className = "primary";
-      button.addEventListener("click", () => {
-        payslipName = slip.name;
-        render();
-      });
-      choices.append(button);
-    }
-    panel.append(choices);
-    const slip = views.payslips.find((item) => item.name === payslipName) ?? views.payslips[0];
-    if (slip) {
-      payslipName = slip.name;
-      const amount = el("p", "payslip-amount");
-      amount.textContent = slip.amount;
-      const detail = el("p", "quiet");
-      const other =
-        slip.otherName && !slip.otherKeyOpenedOtherAmount
-          ? ` ${slip.otherName}’s key did not open this amount.`
-          : "";
-      detail.textContent = `${slip.name}, ${slip.work}. Opened with ${slip.name}’s key.${other}`;
-      const tx = document.createElement("a");
-      tx.href = `https://stellar.expert/explorer/testnet/tx/${slip.transferTx}`;
-      tx.target = "_blank";
-      tx.rel = "noreferrer";
-      tx.textContent = "See the transfer";
-      panel.append(amount, detail, tx);
-    }
-  }
+  const empty = el("p", "empty");
+  empty.textContent =
+    "A payslip is opened with that person’s key file. The opened amount is not shown on this public site.";
+  const activity = document.createElement("a");
+  activity.className = "button primary";
+  activity.href = "#/activity";
+  activity.textContent = "Inspect run activity";
+  panel.append(empty, activity);
   layout.append(intro, panel);
   return layout;
 }
@@ -1165,11 +1297,9 @@ function chainRunRecord(run: ChainRun): HTMLElement {
     const row = el("article", "chain-line");
     const name = el("p", "name");
     name.textContent = `${employee.name}, ${employee.work}`;
-    const amount = el("p", "amount");
-    amount.textContent = employee.amount;
     const account = el("p", "account");
     account.append(explorerAccount(employee.account));
-    row.append(name, amount, account);
+    row.append(name, account);
     if (employee.transferTx) {
       const transfer = el("p", "quiet");
       transfer.append(document.createTextNode("Transfer "), explorerTx(employee.transferTx, employee.transferTx));
@@ -1193,30 +1323,6 @@ function factNode(labelText: string, value: HTMLElement): HTMLElement {
   amount.append(value);
   row.append(label, amount);
   return row;
-}
-
-function paymentList(payments: PaymentView[], withLinks: boolean): HTMLElement {
-  const list = el("div", "ledger");
-  for (const payment of payments) {
-    const row = el("article", "pay-row");
-    const name = el("p", "name");
-    name.textContent = payment.name;
-    const work = el("p", "work");
-    work.textContent = payment.work;
-    const amount = el("p", "amount");
-    amount.textContent = payment.amount;
-    row.append(name, work, amount);
-    if (withLinks) {
-      const tx = document.createElement("a");
-      tx.href = `https://stellar.expert/explorer/testnet/tx/${payment.transferTx}`;
-      tx.target = "_blank";
-      tx.rel = "noreferrer";
-      tx.textContent = "Transfer";
-      row.append(tx);
-    }
-    list.append(row);
-  }
-  return list;
 }
 
 function missingPage(): HTMLElement {

@@ -295,6 +295,23 @@ h2 {
   font-size: 1rem;
 }
 
+.run-feed {
+  margin: var(--space-2) 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.run-feed li {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.surface .ledger {
+  margin-top: var(--space-4);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -365,7 +382,7 @@ button:disabled {
 
 .specimen,
 .specimen-head {
-  grid-template-columns: minmax(7rem, 1.3fr) minmax(6rem, 1fr) minmax(4rem, 0.6fr) minmax(6rem, 0.8fr);
+  grid-template-columns: minmax(7rem, 1.2fr) minmax(6rem, 0.9fr) minmax(8rem, 1.4fr) minmax(6rem, 0.8fr);
 }
 
 .home-actions {

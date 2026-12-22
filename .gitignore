@@ -3,6 +3,7 @@ dist
 .DS_Store
 spike
 .pay-run
+public/views.json
 target
 .stellar
 *.local

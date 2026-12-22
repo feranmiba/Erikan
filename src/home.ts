@@ -1,19 +1,5 @@
 import type { Person } from "./store";
 
-export type HomePaymentView = {
-  name: string;
-  work: string;
-  amount: string;
-  transferTx: string;
-};
-
-export type HomeViews = {
-  period: string;
-  auditor: string;
-  payments: HomePaymentView[];
-  payslips: Array<HomePaymentView & { otherName: string; otherKeyOpenedOtherAmount: boolean }>;
-};
-
 export type HomeChainRun = {
   period: string;
   employer: string;
@@ -24,7 +10,6 @@ export type HomeChainRun = {
     name: string;
     work: string;
     account: string;
-    amount: string;
     transferTx: string | null;
     markPaidTx?: string | null;
   }>;
@@ -41,10 +26,6 @@ export type HomePageProps = {
   people: Person[];
   job: HomeJob;
   chainRun: HomeChainRun | null;
-  views: HomeViews | null;
-  previewTab: string;
-  onSelectPreviewTab: (tab: string) => void;
-  onOpenPayslip: (name: string) => void;
   renderLedger: (people: Person[], editable: boolean) => HTMLElement;
   renderFacts: (people: Person[]) => HTMLElement;
   tickPhrase: (words: string) => HTMLElement;
@@ -123,7 +104,7 @@ function heroSection(props: HomePageProps): HTMLElement {
   } else if (props.chainRun && props.chainRun.employees.length > 0) {
     panelTitle.textContent = `${props.chainRun.period} on Stellar testnet`;
     const paidCount = props.chainRun.employees.filter((emp) => emp.transferTx).length;
-    panelCaption.textContent = `Paid ${paidCount} of ${props.chainRun.employees.length} people. Names and amounts are the demo staff list. Each account and Paid link opens on testnet.`;
+    panelCaption.textContent = `Paid ${paidCount} of ${props.chainRun.employees.length} people. Names are the demo staff list. Amounts are not published on this site. Each account and Paid link opens on testnet.`;
     panelHead.append(panelTitle, panelCaption);
     ledgerPanel.append(panelHead, specimenLedger(props.chainRun, props.clerkMark), chainProof(props.chainRun));
 
@@ -150,7 +131,7 @@ function heroSection(props: HomePageProps): HTMLElement {
 function specimenLedger(run: HomeChainRun, clerkMark: () => SVGSVGElement): HTMLElement {
   const wrap = el("div", "ledger");
   const head = el("div", "ledger-head specimen-head");
-  for (const label of ["Name", "Work", "Amount", "Payment"]) {
+  for (const label of ["Name", "Work", "Account", "Payment"]) {
     const cell = el("span");
     cell.textContent = label;
     head.append(cell);
@@ -175,14 +156,6 @@ function specimenLedger(run: HomeChainRun, clerkMark: () => SVGSVGElement): HTML
     const workText = el("span");
     workText.textContent = employee.work;
     work.append(workLabel, workText);
-
-    const amount = el("p", "amount");
-    const amountLabel = el("span");
-    amountLabel.dataset.label = "Amount";
-    amountLabel.textContent = "Amount";
-    const amountText = el("span");
-    amountText.textContent = employee.amount;
-    amount.append(amountLabel, amountText);
 
     const account = el("p", "account");
     const accountLabel = el("span");
@@ -212,7 +185,7 @@ function specimenLedger(run: HomeChainRun, clerkMark: () => SVGSVGElement): HTML
       status.append(statusLabel, statusText);
     }
 
-    row.append(name, work, amount, account, status);
+    row.append(name, work, account, status);
     wrap.append(row);
   }
 
@@ -287,15 +260,15 @@ function workflowSection(): HTMLElement {
     },
     {
       step: "3",
-      title: "Run the pay script",
-      body: "Download the public staff file on Run and execute scripts/pay-run.ts. It funds, registers, and pays unpaid lines. If it stops partway, run it again to skip anyone already paid.",
+      title: "Run payroll",
+      body: "On Run, press Run payroll. The pay server on this computer funds, registers, and pays unpaid lines. If it stops partway, press it again to skip anyone already paid.",
       href: "#/run",
       linkLabel: "Open Run",
     },
     {
       step: "4",
       title: "Read the payments two ways",
-      body: "Run scripts/views.ts to decode the chain events. Auditor opens every amount in the run; Payslip opens only one person’s amount with their own key.",
+      body: "Run scripts/views.ts to decode the chain events. Auditor opens every amount in the run; Payslip opens only one person’s amount with their own key. This site does not publish those amounts.",
       href: "#/auditor",
       linkLabel: "Open Auditor",
     },
@@ -337,124 +310,48 @@ function visibilityShowcaseSection(props: HomePageProps): HTMLElement {
   heading.textContent = "One on-chain run, two different views";
   const body = el("p", "home-section-intro");
   body.textContent =
-    "Switch between the auditor view and each employee’s payslip to see what each key opens in this testnet run. Names and amounts are the demo staff list. On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.";
+    "The auditor key opens every amount. An employee’s key opens only that employee’s amount. This site does not publish those amounts. On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.";
 
   const links = el("div", "actions home-inline-actions");
   const audLink = document.createElement("a");
   audLink.className = "button";
   audLink.href = "#/auditor";
-  audLink.textContent = "Open full Auditor view";
+  audLink.textContent = "Open Auditor";
   const slipLink = document.createElement("a");
   slipLink.className = "button";
   slipLink.href = "#/payslip";
-  slipLink.textContent = "Open full Payslip view";
+  slipLink.textContent = "Open Payslip";
   links.append(audLink, slipLink);
 
   left.append(heading, body, links);
 
   const panel = el("div", "surface home-showcase-panel");
+  const auditorNote = el("p");
+  auditorNote.textContent =
+    "Auditor uses the published demo auditor key. The opened amounts stay off this site.";
+  const payslipNote = el("p");
+  payslipNote.textContent =
+    "Payslip uses one person’s key file. One employee’s key does not open another employee’s amount.";
+  panel.append(auditorNote, payslipNote);
 
-  if (!props.views || props.views.payments.length === 0) {
-    const empty = el("p", "empty");
-    empty.textContent =
-      "Payment views are not loaded on this computer yet. Run scripts/views.ts after a pay run, then reload to inspect Auditor and Payslip outputs here.";
-    panel.append(empty);
-  } else {
-    const activeTab =
-      props.previewTab === "auditor" ||
-      props.views.payslips.some((slip) => slip.name === props.previewTab)
-        ? props.previewTab
-        : "auditor";
-
-    const switcher = el("div", "home-view-tabs");
-    switcher.setAttribute("role", "group");
-    switcher.setAttribute("aria-label", "Choose a payment view to inspect");
-
-    const auditorBtn = document.createElement("button");
-    auditorBtn.type = "button";
-    auditorBtn.dataset.previewTab = "auditor";
-    auditorBtn.textContent = "Auditor view";
-    auditorBtn.setAttribute("aria-pressed", activeTab === "auditor" ? "true" : "false");
-    if (activeTab === "auditor") auditorBtn.className = "primary";
-    auditorBtn.addEventListener("click", () => props.onSelectPreviewTab("auditor"));
-    switcher.append(auditorBtn);
-
-    for (const slip of props.views.payslips) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.dataset.previewTab = slip.name;
-      btn.textContent = `${slip.name}’s payslip`;
-      btn.setAttribute("aria-pressed", activeTab === slip.name ? "true" : "false");
-      if (activeTab === slip.name) btn.className = "primary";
-      btn.addEventListener("click", () => props.onSelectPreviewTab(slip.name));
-      switcher.append(btn);
+  if (props.chainRun) {
+    const list = el("div", "ledger");
+    for (const employee of props.chainRun.employees) {
+      if (!employee.transferTx) continue;
+      const row = el("article", "pay-row");
+      const name = el("p", "name");
+      name.textContent = employee.name;
+      const work = el("p", "work");
+      work.textContent = employee.work;
+      const tx = document.createElement("a");
+      tx.href = `https://stellar.expert/explorer/testnet/tx/${employee.transferTx}`;
+      tx.target = "_blank";
+      tx.rel = "noreferrer";
+      tx.textContent = "Transfer";
+      row.append(name, work, tx);
+      list.append(row);
     }
-
-    const stage = el("div", "home-view-stage");
-
-    if (activeTab === "auditor") {
-      const caption = el("p", "quiet home-stage-note");
-      caption.textContent = `${props.views.period}. Opened with ${props.views.auditor}. Every line in the run is readable.`;
-      stage.append(caption);
-
-      const list = el("div", "ledger");
-      for (const payment of props.views.payments) {
-        const row = el("article", "pay-row");
-        const name = el("p", "name");
-        name.textContent = payment.name;
-        const work = el("p", "work");
-        work.textContent = payment.work;
-        const amount = el("p", "amount");
-        amount.textContent = payment.amount;
-        const tx = document.createElement("a");
-        tx.href = `https://stellar.expert/explorer/testnet/tx/${payment.transferTx}`;
-        tx.target = "_blank";
-        tx.rel = "noreferrer";
-        tx.textContent = "Transfer";
-        row.append(name, work, amount, tx);
-        list.append(row);
-      }
-      stage.append(list);
-    } else {
-      const slip =
-        props.views.payslips.find((item) => item.name === activeTab) ?? props.views.payslips[0];
-      if (slip) {
-        const slipHead = el("div", "home-slip-head");
-        const personTitle = el("h3", "home-slip-name");
-        personTitle.textContent = `${slip.name}, ${slip.work}`;
-        const amount = el("p", "payslip-amount home-slip-amount");
-        amount.textContent = slip.amount;
-        slipHead.append(personTitle, amount);
-
-        const facts = el("dl", "facts home-slip-facts");
-        facts.append(
-          pairRow("Opened with", `${slip.name}’s key file`),
-          pairRow(
-            "Isolation check",
-            slip.otherName && !slip.otherKeyOpenedOtherAmount
-              ? `${slip.otherName}’s key did not open this amount.`
-              : "Opened only with the employee’s own key.",
-          ),
-        );
-
-        const slipLinks = el("div", "actions home-inline-actions");
-        const tx = document.createElement("a");
-        tx.href = `https://stellar.expert/explorer/testnet/tx/${slip.transferTx}`;
-        tx.target = "_blank";
-        tx.rel = "noreferrer";
-        tx.textContent = "See the Stellar transfer";
-
-        const openPage = document.createElement("a");
-        openPage.href = "#/payslip";
-        openPage.textContent = `Open ${slip.name}’s full payslip`;
-        openPage.addEventListener("click", () => props.onOpenPayslip(slip.name));
-
-        slipLinks.append(tx, openPage);
-        stage.append(slipHead, facts, slipLinks);
-      }
-    }
-
-    panel.append(switcher, stage);
+    panel.append(list);
   }
 
   section.append(left, panel);
@@ -475,7 +372,7 @@ function guaranteesSection(): HTMLElement {
   const items: Array<{ title: string; body: string }> = [
     {
       title: "A stopped run continues without paying anyone twice",
-      body: "Before sending a transfer, scripts/pay-run.ts reads on-chain transfer events from the run’s starting ledger. If a payment already settled, that employee is skipped automatically.",
+      body: "Before sending a transfer, the pay server reads on-chain transfer events from the run’s starting ledger. If a payment already settled, that employee is skipped automatically.",
     },
     {
       title: "Secret keys never enter the employer’s staff list",
@@ -483,7 +380,7 @@ function guaranteesSection(): HTMLElement {
     },
     {
       title: "Role-separated reading of the same ledger",
-      body: "The auditor view opens every payment in the run. In this demo, each employee’s key opens only that employee’s amount.",
+      body: "The auditor view opens every payment in the run. Each employee’s key opens only that employee’s amount. This site does not publish those amounts.",
     },
     {
       title: "Every payment links to the chain",
@@ -516,7 +413,7 @@ function scenariosSection(): HTMLElement {
   heading.textContent = "Practical ways to try EriKan";
   const intro = el("p", "home-section-intro");
   intro.textContent =
-    "Everything below works today on Stellar testnet using the browser book and the two scripts in this repository.";
+    "The pay run works on Stellar testnet from the Run page, with the pay server started by npm run dev. Auditor and Payslip still use the views script.";
   header.append(heading, intro);
 
   const cases: Array<{
@@ -528,14 +425,14 @@ function scenariosSection(): HTMLElement {
   }> = [
     {
       title: "Run a full period for a small team",
-      body: "Add staff with their role and whole amount on Book, generate their keys on Join, download the public staff list on Run, and execute the pay script.",
+      body: "Add staff with their role and whole amount on Book, generate their keys on Join, then press Run payroll.",
       detail: "Ideal for testing an end-to-end monthly payroll cycle with multiple recipients.",
       href: "#/book",
       action: "Start on Book",
     },
     {
       title: "Test crash recovery with a deliberate pause",
-      body: "Run scripts/pay-run.ts with --stop-after=1 to pay the first person and exit. Inspect the partial run in Activity, then run the script again to see the paid line skipped.",
+      body: "The command-line script can still stop after one payment. Inspect the partial run in Activity, then press Run payroll to see the paid line skipped.",
       detail: "Proves idempotent resumption against live Stellar testnet events.",
       href: "#/activity",
       action: "View Activity",
@@ -543,7 +440,7 @@ function scenariosSection(): HTMLElement {
     {
       title: "Verify auditor and employee visibility",
       body: "Run scripts/views.ts after a pay run to verify that the auditor opens every line while one employee’s key cannot open another employee’s transfer amount.",
-      detail: "Produces public/views.json with zero secrets exposed to the browser.",
+      detail: "Writes .pay-run/views.json. The opened amounts stay off this site.",
       href: "#/payslip",
       action: "Inspect Payslip",
     },
@@ -587,10 +484,10 @@ function limitsSection(): HTMLElement {
   list.setAttribute("role", "list");
 
   const points = [
-    "The browser prepares the staff list and keys, while scripts/pay-run.ts submits the Stellar testnet transactions.",
+    "The browser prepares the staff list and keys. Run payroll sends them to the pay server on this computer, and that server submits the Stellar testnet transactions.",
     "On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim on-chain salary privacy.",
     "Accounts register under the published demo auditor key (auditor 0 on the shared testnet token), not a private employer auditor key.",
-    "Staff names and amounts in the December run are demo values. The accounts, transfers, and contract marks are on Stellar testnet.",
+    "Staff names in the December run are demo values. The amounts are not published on this site. The accounts, transfers, and contract marks are on Stellar testnet.",
   ];
 
   for (const point of points) {
@@ -643,16 +540,6 @@ function closingCtaSection(props: HomePageProps): HTMLElement {
   actions.append(primary, secondary);
   section.append(copy, actions);
   return section;
-}
-
-function pairRow(labelText: string, valueText: string): HTMLElement {
-  const row = el("div", "fact");
-  const dt = el("dt");
-  dt.textContent = labelText;
-  const dd = el("dd");
-  dd.textContent = valueText;
-  row.append(dt, dd);
-  return row;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(

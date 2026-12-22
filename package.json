@@ -4,9 +4,11 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "pay-server": "spike/stellar-confidential-token-demo/node_modules/.bin/tsx scripts/server.ts",
+    "pay-run": "spike/stellar-confidential-token-demo/node_modules/.bin/tsx scripts/pay-run.ts",
     "contract:test": "cargo test",
     "contract:build": "stellar contract build"
   },

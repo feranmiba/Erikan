@@ -3,21 +3,21 @@
  *   - the demo auditor key reads both payment amounts from the chain events
  *   - each employee's own key reads only that employee's payment
  *
- * Writes public/views.json for the Auditor and Payslip pages. No secrets go
+ * Writes .pay-run/views.json. Amounts stay off the public site. No secrets go
  * into that file.
  *
  * Usage:
  *   spike/stellar-confidential-token-demo/node_modules/.bin/tsx scripts/views.ts
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DEMO = join(ROOT, "spike/stellar-confidential-token-demo");
 const RUN_PATH = join(ROOT, ".pay-run/run.json");
-const VIEWS_PATH = join(ROOT, "public/views.json");
+const VIEWS_PATH = join(ROOT, ".pay-run/views.json");
 const DEPLOYMENT_PATH = join(DEMO, "deployments/testnet.json");
 
 const sdk = await import(
@@ -151,6 +151,7 @@ async function main(): Promise<void> {
     payments: auditorLines,
     payslips,
   };
+  mkdirSync(join(ROOT, ".pay-run"), { recursive: true });
   writeFileSync(VIEWS_PATH, JSON.stringify(views, null, 2));
   console.log(`\nAuditor view`);
   for (const line of auditorLines) {
