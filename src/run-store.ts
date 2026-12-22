@@ -5,7 +5,13 @@ export type RunParty = {
   sk: string;
 };
 
-export type RunEmployee = RunParty & {
+export type RunEmployee = {
+  name: string;
+  publicKey: string;
+  secret?: string;
+  sk?: string;
+  pvkX: string;
+  pvkY: string;
   work: string;
   amount: string;
   transferTx: string | null;

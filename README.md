@@ -26,17 +26,17 @@ Home is the desk for the current period. Book, Join, Run, Auditor, and Payslip a
 ## How to pay a period
 
 1. On **Book**, name the period and add each person with a name, the work, and a whole amount. The list stays in this browser.
-2. On **Join**, each person picks their line and presses **Create my keys**. EriKan creates a Stellar account and the confidential key in that browser. The book keeps only the public `G…` account. Download the key file and keep it. Join does not take a Freighter address: registering on the confidential token needs those keys.
-3. On **Run**, press **Run payroll**. This browser funds, registers, and pays each unpaid line on Stellar testnet.
+2. On **Book**, copy an invite link for each person. They open it on their own computer, press **Create my keys**, and send the join record back. Paste that record into the book. The book keeps only the public account. Join does not take a Freighter address.
+3. On **Run**, press **Run payroll**. This browser funds the employer, registers any account that is not registered yet, and pays each unpaid line on Stellar testnet.
 4. Watch the progress list. Each register, payment, and contract mark links to Stellar testnet.
 5. Press **Run payroll** again. Anyone already paid is skipped.
-6. Open **Auditor** to read every amount from that run, then **Payslip** to open one person’s amount with the key held in this browser.
+6. Open **Auditor** to read every amount from that run. Each person opens **Payslip** on the computer that holds their key.
 
 The first run creates a testnet employer account in this browser, funds it with Friendbot, registers the accounts, opens a contract run, and pays the unpaid lines. The employer secret stays in this browser. It is not a Freighter wallet.
 
 If a line has not joined, **Run payroll** stops and names that person.
 
-Join still happens on the same computer as the book. The staff list lives in that browser.
+The staff list lives in the employer’s browser. Each person holds their keys on the computer where they opened the invite.
 
 ## Demo run
 
@@ -105,7 +105,7 @@ Accounts, line salts, and secrets are written to `.pay-run/` and are not part of
 ## What works now
 
 - Name a period and add people to the book with an amount.
-- Each person creates their own keys. The staff list keeps the public account only.
+- Each person can join from their own computer. The staff list keeps the public account only.
 - Run payroll pays unpaid lines from the Run page, and a second press skips anyone already paid.
 - The EriKan contract records hashed line IDs and paid status for the run.
 - After a run in the browser, Auditor opens the amounts. Each employee’s key opens only that employee’s payment. Those amounts are not published on the site.
@@ -116,6 +116,6 @@ Accounts, line salts, and secrets are written to `.pay-run/` and are not part of
 - On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.
 - The run contract cannot see a confidential transfer. It only stores the employer’s mark after the run has checked the chain.
 - Staff names in the December run are demo values. The amounts are not published on the site. The accounts and transaction hashes are real testnet records.
-- Join is still one computer: each person creates keys in the browser that holds the book.
+- Each person can join from their own computer. The employer still pays from a Friendbot-funded testnet account in the browser that holds the book.
 - The employer payer is a testnet account created for the run, funded by Friendbot. It is not the employer’s Freighter wallet.
 - The employer still uses the published demo auditor key, auditor 0 on the shared testnet token.

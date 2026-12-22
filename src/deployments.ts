@@ -9,6 +9,7 @@ export const TESTNET = {
     auditor: "CA6MTNOC3NGLNYILFKTXLCRJACBENEMO2FF6BYRALJOYIVKV45IWWJYK",
   },
   paybookContractId: "CDIZS6SKLZR4QIX7JU2SNASTVUQUSUVHOZA6AEXOSBBX5PBPW7P7NAG4",
+  deployedAtLedger: 6227790,
 } as const;
 
 /** Published demo auditor secret for auditor 0 on the shared testnet token. */

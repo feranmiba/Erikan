@@ -254,9 +254,9 @@ function workflowSection(): HTMLElement {
     {
       step: "2",
       title: "Each person creates their own keys",
-      body: "On Join, each employee picks their line, generates a Stellar keypair and confidential scalar, and downloads their key file. Only the public account is saved in the book.",
-      href: "#/join",
-      linkLabel: "Open Join",
+      body: "Copy an invite link from Book. Each person opens it on their own computer, creates their keys, and sends the join record back. The book keeps the public account.",
+      href: "#/book",
+      linkLabel: "Open Book",
     },
     {
       step: "3",
@@ -376,7 +376,7 @@ function guaranteesSection(): HTMLElement {
     },
     {
       title: "Secret keys never enter the employer’s staff list",
-      body: "Each person generates their own Stellar secret and BN254 scalar on Join and downloads their key file. The exported erikan-staff.json contains public G addresses only.",
+      body: "Each person creates their own Stellar secret and BN254 scalar on their own computer. The book keeps the public account. The join record does not include the secret.",
     },
     {
       title: "Role-separated reading of the same ledger",
@@ -425,7 +425,7 @@ function scenariosSection(): HTMLElement {
   }> = [
     {
       title: "Run a full period for a small team",
-      body: "Add staff with their role and whole amount on Book, generate their keys on Join, then press Run payroll.",
+      body: "Add staff with their role and whole amount on Book, send each person an invite link, then press Run payroll.",
       detail: "Ideal for testing an end-to-end monthly payroll cycle with multiple recipients.",
       href: "#/book",
       action: "Start on Book",
@@ -484,7 +484,7 @@ function limitsSection(): HTMLElement {
   list.setAttribute("role", "list");
 
   const points = [
-    "Join still happens on one computer: each person creates keys in the browser that holds the book. Run payroll then submits the Stellar testnet transactions from that browser.",
+    "Run payroll creates a Friendbot-funded testnet employer in the browser that holds the book. It does not spend a Freighter wallet.",
     "On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim on-chain salary privacy.",
     "Accounts register under the published demo auditor key (auditor 0 on the shared testnet token), not a private employer auditor key.",
     "Staff names in the December run are demo values. The amounts are not published on this site. The accounts, transfers, and contract marks are on Stellar testnet.",
@@ -523,7 +523,7 @@ function closingCtaSection(props: HomePageProps): HTMLElement {
   text.textContent =
     props.people.length > 0
       ? props.job.text
-      : "Write your first staff line, generate keys on Join, then press Run payroll.";
+      : "Write your first staff line, send each person an invite, then press Run payroll.";
   copy.append(heading, text);
 
   const actions = el("div", "actions home-cta-actions");

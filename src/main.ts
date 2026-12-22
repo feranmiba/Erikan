@@ -13,6 +13,7 @@ import {
   type Person,
 } from "./store";
 import { clearVisitorRun, loadVisitorRun, publicRun } from "./run-store";
+import { decodeInvite, inviteUrl, loadLocalInvite, parseJoinRecord, saveLocalInvite, type JoinInvite } from "./invite";
 
 type Route =
   | "home"
@@ -57,6 +58,12 @@ let amountError = "";
 let periodError = "";
 let joinError = "";
 let joinFor = "";
+let invitePayload = "";
+let joinBusy = false;
+let joinStatus = "";
+let importText = "";
+let importError = "";
+let copyNote = "";
 let staffError = "";
 let removeId = "";
 let freshId = "";
@@ -105,7 +112,14 @@ function readRoute(): Route {
   const hash = window.location.hash.replace(/^#\/?/, "");
   if (hash === "" || hash === "home") return "home";
   if (hash === "book") return "book";
-  if (hash === "join") return "join";
+  if (hash === "join") {
+    invitePayload = "";
+    return "join";
+  }
+  if (hash.startsWith("join/i/")) {
+    invitePayload = hash.slice("join/i/".length);
+    return "join";
+  }
   if (hash === "run") return "run";
   if (hash === "auditor") return "auditor";
   if (hash === "payslip") return "payslip";
@@ -265,9 +279,9 @@ function nextJob(people: Person[]): { href: string; label: string; text: string 
   const waiting = people.find((person) => !person.account);
   if (waiting) {
     return {
-      href: "#/join",
-      label: "Open Join",
-      text: `${waiting.name} has not joined yet. Each person creates their own keys.`,
+      href: "#/book",
+      label: "Copy an invite",
+      text: `${waiting.name} has not joined yet. Copy their invite link from Book.`,
     };
   }
   const unpaid = people.filter((person) => !person.paid);
@@ -344,7 +358,7 @@ function howPage(): HTMLElement {
     ),
     howBlock(
       "Join with your own keys",
-      "On Join, pick your line and create the keys you will hold. The book keeps the public account. Download the key file and keep it.",
+      "On Book, copy an invite link. The person opens it on their own computer, creates their keys, and sends the join record back. The book keeps the public account.",
     ),
     howBlock(
       "Pay the unpaid lines",
@@ -382,8 +396,8 @@ function limitsPage(): HTMLElement {
   const panel = el("section", "surface");
   panel.append(
     howBlock(
-      "Join still happens on one computer",
-      "Each person creates keys in the browser that holds the book. Run payroll then proves and submits the confidential transfers from that same browser.",
+      "The employer still pays from a testnet account",
+      "Run payroll creates a Friendbot-funded testnet employer in the browser that holds the book. It does not spend a Freighter wallet.",
     ),
     howBlock(
       "The proofs are not yet zero-knowledge",
@@ -424,7 +438,7 @@ function bookPage(): HTMLElement {
   const note = el("div", "note");
   const noteText = el("p");
   noteText.textContent =
-    "The list stays in this browser. The testnet payment starts from the staff list on the Run page.";
+    "The list stays in this browser. Copy an invite link for each person, then paste the join record they send back.";
   note.append(noteText);
   intro.append(heading, lede, note);
 
@@ -434,10 +448,110 @@ function bookPage(): HTMLElement {
   listHeading.id = "list-heading";
   listHeading.textContent = book.period;
   const people = filteredPeople();
-  panel.append(periodField(), addForm(), deskFacts(markedPeople()), bookTools(), ledger(people, true));
+  panel.append(periodField(), addForm(), deskFacts(markedPeople()), inviteBlock(), bookTools(), ledger(people, true));
   panel.insertBefore(listHeading, panel.firstChild);
   layout.append(intro, panel);
   return layout;
+}
+
+function inviteBlock(): HTMLElement {
+  const block = el("div", "form");
+  const waiting = book.people.filter((person) => !person.account);
+  if (waiting.length > 0) {
+    const heading = el("h2");
+    heading.textContent = "Invite links";
+    const note = el("p", "quiet");
+    note.textContent = "Send each person their link. They join on their own computer and send a join record back.";
+    const actions = el("div", "actions");
+    for (const person of waiting) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `Copy ${person.name}’s invite`;
+      button.addEventListener("click", async () => {
+        const invite: JoinInvite = { v: 1, id: person.id, name: person.name, work: person.work, period: book.period };
+        try {
+          await navigator.clipboard.writeText(inviteUrl(invite));
+          copyNote = `${person.name}’s invite is copied.`;
+        } catch {
+          copyNote = inviteUrl(invite);
+        }
+        render();
+      });
+      actions.append(button);
+    }
+    block.append(heading, note, actions);
+    if (copyNote) {
+      const copied = el("p", "quiet");
+      copied.textContent = copyNote;
+      block.append(copied);
+    }
+  }
+
+  const importHeading = el("h2");
+  importHeading.textContent = "Add a join record";
+  const importNote = el("p", "quiet");
+  importNote.textContent = "Paste the join record a person sends after they create their keys.";
+  const field = el("div", "field");
+  const label = document.createElement("label");
+  label.htmlFor = "join-record";
+  label.textContent = "Join record";
+  const area = document.createElement("textarea");
+  area.id = "join-record";
+  area.name = "join-record";
+  area.rows = 4;
+  area.value = importText;
+  area.addEventListener("input", () => {
+    importText = area.value;
+  });
+  field.append(label, area);
+  const actions = el("div", "actions");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "primary";
+  button.textContent = "Add the join record";
+  button.addEventListener("click", () => {
+    void importJoinRecord();
+  });
+  actions.append(button);
+  block.append(importHeading, importNote, field, actions);
+  if (importError) block.append(errorText(importError));
+  return block;
+}
+
+async function importJoinRecord(): Promise<void> {
+  const record = parseJoinRecord(importText.trim());
+  if (!record) {
+    importError = "That join record is not complete.";
+    render();
+    return;
+  }
+  const person = book.people.find((item) => item.id === record.id);
+  if (!person || person.name !== record.name) {
+    importError = "That join record does not match a line in this book.";
+    render();
+    return;
+  }
+  importError = "";
+  try {
+    const { readRegisteredViewingKey } = await import("./register-account");
+    const onChain = await readRegisteredViewingKey(record.account);
+    if (onChain.x !== record.pvk.x || onChain.y !== record.pvk.y) {
+      throw new Error("The viewing key does not match the account on chain.");
+    }
+    book = {
+      ...book,
+      people: book.people.map((item) =>
+        item.id === person.id ? { ...item, account: record.account, pvk: record.pvk } : item,
+      ),
+    };
+    saveBook(book);
+    importText = "";
+    importError = "";
+    copyNote = `${person.name} joined from their own computer.`;
+  } catch (error) {
+    importError = error instanceof Error ? error.message : "That join record could not be checked.";
+  }
+  render();
 }
 
 function bookTools(): HTMLElement {
@@ -620,13 +734,25 @@ function textField(
 }
 
 function joinPage(): HTMLElement {
+  const invite = invitePayload ? decodeInvite(invitePayload) : null;
+  if (invitePayload && invite) return inviteJoinPage(invite);
+  if (invitePayload) {
+    const layout = el("div", "layout");
+    const heading = el("h1");
+    heading.textContent = "This invite is not usable";
+    const lede = el("p", "lede");
+    lede.textContent = "Ask the employer for a new invite link.";
+    layout.append(heading, lede);
+    return layout;
+  }
+
   const layout = el("div", "layout");
   const intro = el("div");
   const heading = el("h1");
   heading.textContent = "Join with your own key";
   const lede = el("p", "lede");
   lede.textContent =
-    "Pick your line and create the keys you will hold. The book keeps the public account. The secret stays with you, in this browser and in the key file you download.";
+    "If you are on another computer, open the invite link the employer sent. If the book is on this computer, pick your line and create the keys you will hold. The book keeps the public account.";
   intro.append(heading, lede);
 
   const panel = el("section", "surface");
@@ -634,8 +760,8 @@ function joinPage(): HTMLElement {
   if (waiting.length === 0) {
     const empty = el("p", "empty");
     empty.textContent = book.people.length
-      ? "Everyone in the book has joined on this computer."
-      : "The book is empty. Add a person before anyone can join.";
+      ? "Everyone in the book has joined."
+      : "The book is empty. Add a person on Book, then copy their invite link.";
     panel.append(empty);
   } else {
     const form = document.createElement("form");
@@ -736,6 +862,133 @@ function joinPage(): HTMLElement {
   return layout;
 }
 
+function inviteJoinPage(invite: JoinInvite): HTMLElement {
+  const layout = el("div", "layout");
+  const intro = el("div");
+  const heading = el("h1");
+  heading.textContent = invite.name;
+  const lede = el("p", "lede");
+  lede.textContent = `${invite.work}. ${invite.period}. Create the keys on this computer, then send the join record back to the employer.`;
+  intro.append(heading, lede);
+  const panel = el("section", "surface");
+  const local = loadLocalInvite();
+  const done = local?.id === invite.id ? local : null;
+  if (!done) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "primary";
+    button.textContent = joinBusy ? "Registering…" : "Create my keys";
+    button.disabled = joinBusy;
+    button.addEventListener("click", () => {
+      void finishInviteJoin(invite);
+    });
+    panel.append(button);
+    if (joinStatus) {
+      const status = el("p", "quiet");
+      status.textContent = joinStatus;
+      panel.append(status);
+    }
+    if (joinError) panel.append(errorText(joinError));
+  } else {
+    const note = el("p");
+    note.textContent = "Your keys stay on this computer. Send this join record to the employer.";
+    const record = el("pre");
+    record.textContent = JSON.stringify(
+      { v: 1, id: done.id, name: done.name, account: done.account, pvk: done.pvk },
+      null,
+      2,
+    );
+    const actions = el("div", "actions");
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "primary";
+    copy.textContent = "Copy the join record";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(record.textContent);
+        copyNote = "The join record is copied.";
+      } catch {
+        copyNote = "Select the join record and copy it.";
+      }
+      render();
+    });
+    const download = document.createElement("button");
+    download.type = "button";
+    download.textContent = "Download the join record";
+    download.addEventListener("click", () => {
+      downloadJson(`${keyFileName(done.name).replace(/\.json$/, "")}-join.json`, {
+        v: 1,
+        id: done.id,
+        name: done.name,
+        account: done.account,
+        pvk: done.pvk,
+      });
+    });
+    const keyFile = document.createElement("button");
+    keyFile.type = "button";
+    keyFile.textContent = "Download the key file";
+    keyFile.addEventListener("click", () => {
+      const held = keys[done.id];
+      if (!held) return;
+      downloadJson(keyFileName(done.name), {
+        name: done.name,
+        publicKey: held.publicKey,
+        secret: held.secret,
+        sk: held.sk,
+      });
+    });
+    actions.append(copy, download, keyFile);
+    panel.append(note, record, actions);
+    if (copyNote) {
+      const copied = el("p", "quiet");
+      copied.textContent = copyNote;
+      panel.append(copied);
+    }
+    const payslip = document.createElement("a");
+    payslip.className = "button";
+    payslip.href = "#/payslip";
+    payslip.textContent = "Open the payslip";
+    panel.append(payslip);
+  }
+  layout.append(intro, panel);
+  return layout;
+}
+
+async function finishInviteJoin(invite: JoinInvite): Promise<void> {
+  if (joinBusy) return;
+  joinBusy = true;
+  joinError = "";
+  joinStatus = "Creating keys.";
+  render();
+  try {
+    const existing = loadKeys()[invite.id];
+    const held = existing ?? createHeldKey();
+    if (!existing) saveKey(invite.id, held);
+    keys = loadKeys();
+    const { registerHeldAccount } = await import("./register-account");
+    const result = await registerHeldAccount(held, (text) => {
+      joinStatus = text;
+      render();
+    });
+    saveLocalInvite({
+      v: 1,
+      id: invite.id,
+      name: invite.name,
+      work: invite.work,
+      period: invite.period,
+      account: held.publicKey,
+      pvk: result.pvk,
+    });
+    joinStatus = "";
+    copyNote = "";
+  } catch (error) {
+    joinError = error instanceof Error ? error.message : "Join did not finish.";
+  } finally {
+    joinBusy = false;
+    render();
+  }
+}
+
 function runPage(): HTMLElement {
   const layout = el("div", "layout");
   const intro = el("div");
@@ -773,7 +1026,7 @@ function runPage(): HTMLElement {
   const note = el("div", "note");
   const noteText = el("p");
   noteText.textContent =
-    "Run payroll pays each unpaid line on Stellar testnet from this browser. The keys stay here. A second press skips anyone already paid.";
+    "Run payroll pays each unpaid line on Stellar testnet from this browser. Each person’s keys stay on the computer where they joined. A second press skips anyone already paid.";
   note.append(noteText);
   const demo = el("p", "quiet");
   demo.textContent =
@@ -936,9 +1189,13 @@ async function startPayroll(): Promise<void> {
     render();
     return;
   }
-  const missingKey = book.people.find((person) => !keys[person.id] || keys[person.id]?.publicKey !== person.account);
+  const missingKey = book.people.find((person) => {
+    if (!person.account) return false;
+    const held = keys[person.id];
+    return (!held || held.publicKey !== person.account) && !person.pvk;
+  });
   if (missingKey) {
-    staffError = `${missingKey.name}’s key is not in this browser. Create it on Join on this computer.`;
+    staffError = `${missingKey.name} joined, but this browser has neither their key nor their viewing key.`;
     render();
     return;
   }
@@ -955,15 +1212,18 @@ async function startPayroll(): Promise<void> {
       {
         period: book.period,
         people: book.people.map((person) => {
+          if (!person.account) throw new Error(`${person.name} has not joined yet.`);
           const held = keys[person.id];
-          if (!held || !person.account) throw new Error(`${person.name}’s key is not in this browser.`);
+          const heldHere = held?.publicKey === person.account ? held : null;
           return {
             name: person.name,
             work: person.work,
             amount: person.amount,
             account: person.account,
-            secret: held.secret,
-            sk: held.sk,
+            secret: heldHere?.secret,
+            sk: heldHere?.sk,
+            pvkX: person.pvk?.x,
+            pvkY: person.pvk?.y,
           };
         }),
       },
@@ -1258,16 +1518,28 @@ function payslipPage(): HTMLElement {
   intro.append(heading, lede);
   const panel = el("section", "surface");
   const visitor = loadVisitorRun();
+  const local = loadLocalInvite();
   const holders = book.people.filter((person) => person.account && keys[person.id]?.publicKey === person.account);
-  if (!visitor) {
+  if (local && keys[local.id]?.publicKey === local.account && !holders.some((person) => person.account === local.account)) {
+    holders.push({
+      id: local.id,
+      name: local.name,
+      work: local.work,
+      amount: "",
+      account: local.account,
+      paid: false,
+      pvk: local.pvk,
+    });
+  }
+  if (!visitor && holders.length === 0) {
     const empty = el("p", "empty");
     empty.textContent =
-      "Run payroll in this browser first. Payslip then opens one person’s amount with the key held here.";
-    const run = document.createElement("a");
-    run.className = "button primary";
-    run.href = "#/run";
-    run.textContent = "Open this run";
-    panel.append(empty, run);
+      "Create your keys on Join first. Payslip then opens a payment to the account held on this computer.";
+    const join = document.createElement("a");
+    join.className = "button primary";
+    join.href = "#/join";
+    join.textContent = "Open Join";
+    panel.append(empty, join);
     layout.append(intro, panel);
     return layout;
   }
@@ -1360,16 +1632,24 @@ async function showAuditor(): Promise<void> {
 
 async function showPayslip(): Promise<void> {
   const visitor = loadVisitorRun();
-  const person = book.people.find((item) => item.account === payslipAccount);
+  const local = loadLocalInvite();
+  const person =
+    book.people.find((item) => item.account === payslipAccount) ??
+    (local?.account === payslipAccount
+      ? { id: local.id, name: local.name, work: local.work, account: local.account }
+      : undefined);
   const held = person ? keys[person.id] : undefined;
-  if (!visitor || !person?.account || !held || payslipBusy) return;
+  if (!person?.account || !held || payslipBusy) return;
   payslipBusy = true;
   payslipError = "";
   payslipView = null;
   render();
   try {
-    const { openPayslip } = await import("./chain-views");
-    payslipView = await openPayslip(visitor, person.account, held.sk);
+    const views = await import("./chain-views");
+    const onThisRun = visitor?.employees.some((employee) => employee.publicKey === person.account);
+    payslipView = onThisRun && visitor
+      ? await views.openPayslip(visitor, person.account, held.sk)
+      : await views.openHeldPayslip(person.account, held.sk, person.name, person.work);
   } catch (error) {
     payslipError = error instanceof Error ? error.message : "This payslip could not be opened.";
   } finally {

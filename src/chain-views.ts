@@ -11,6 +11,7 @@ import {
   type TransferEvent,
 } from "stellar-confidential-token-sdk";
 import { AUDITOR_SECRET, TESTNET } from "./deployments";
+import { loadLocalInvite } from "./invite";
 import type { VisitorRun } from "./run-store";
 
 export type AuditorLine = {
@@ -50,6 +51,43 @@ export async function openAuditorView(run: VisitorRun): Promise<AuditorLine[]> {
     });
   }
   return lines;
+}
+
+export async function openHeldPayslip(account: string, sk: string, name: string, work: string): Promise<PayslipView> {
+  const client = new ChainClient({
+    rpcUrl: TESTNET.rpcUrl,
+    networkPassphrase: TESTNET.passphrase,
+    contracts: TESTNET.contracts,
+  });
+  const latest = await client.latestLedger();
+  const startLedger = Math.max(TESTNET.deployedAtLedger, latest - 100_000);
+  const fetched = await fetchEvents(client, {
+    startLedger,
+    contractId: TESTNET.contracts.token,
+  });
+  const transfers = fetched.events.filter(
+    (event): event is TransferEvent => event.type === "transfer" && event.to === account,
+  );
+  const event = transfers.at(-1);
+  if (!event) throw new Error(`No payment to ${name} is on chain yet.`);
+  const addrF = addressToField(TESTNET.contracts.token);
+  const own = new StateEngine({
+    client,
+    store: new MemoryStore(),
+    keys: deriveKeys(BigInt(sk), addrF),
+    address: account,
+    fromLedger: startLedger,
+  });
+  const opened = own.decryptIncoming(event.rE, event.vTilde, event.sigma);
+  const local = loadLocalInvite();
+  return {
+    name: local?.name || name,
+    work: local?.work || work,
+    amount: opened.vTransfer.toString(),
+    transferTx: event.txHash,
+    otherName: "",
+    otherKeyOpenedOtherAmount: false,
+  };
 }
 
 export async function openPayslip(run: VisitorRun, account: string, sk: string): Promise<PayslipView> {

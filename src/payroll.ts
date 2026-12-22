@@ -9,6 +9,7 @@ import {
   buildTransferWitness,
   deriveKeys,
   fetchEvents,
+  Grumpkin,
   keypairSigner,
   proverFromArtifact,
   randomScalar,
@@ -50,8 +51,10 @@ export type PayrollPerson = {
   work: string;
   amount: string;
   account: string;
-  secret: string;
-  sk: string;
+  secret?: string;
+  sk?: string;
+  pvkX?: string;
+  pvkY?: string;
 };
 
 export type PayrollInput = {
@@ -90,7 +93,7 @@ export async function runPayroll(
     if (!run) {
       const ledger = await client.latestLedger();
       onEvent({ kind: "step", text: "Starting a new run." });
-      run = await createRun(ledger, input, onEvent);
+      run = await createRun(ledger, input, addrF, onEvent);
     } else {
       onEvent({ kind: "step", text: "Continuing the run already in this browser." });
       onEvent({ kind: "step", text: `Employer account ${run.employer.publicKey}` });
@@ -100,7 +103,7 @@ export async function runPayroll(
     onEvent({ kind: "step", text: "Checking confidential accounts." });
     await registerIfNeeded(client, registerProver, run.employer, employerKeys, onEvent);
     for (const employee of run.employees) {
-      await registerIfNeeded(client, registerProver, employee, keysFor(employee, addrF), onEvent);
+      await registerEmployeeIfNeeded(client, registerProver, employee, addrF, onEvent);
     }
 
     onEvent({ kind: "step", text: "Opening the contract run if needed." });
@@ -203,7 +206,7 @@ export async function runPayroll(
         v,
         r,
         amount,
-        pvkB: keysFor(employee, addrF).PVK,
+        pvkB: employeePvk(employee, addrF),
         kAudR: auditor,
         kAudS: auditor,
       });
@@ -258,25 +261,26 @@ function sameStaff(run: VisitorRun, input: PayrollInput): boolean {
 async function createRun(
   fromLedger: number,
   input: PayrollInput,
+  addrF: bigint,
   onEvent: (event: PayrollEvent) => void,
 ): Promise<VisitorRun> {
   const employer = newParty("Employer");
   await friendbotFund(employer.publicKey);
   const employees: RunEmployee[] = [];
   for (const person of input.people) {
-    if (person.account !== Keypair.fromSecret(person.secret).publicKey()) {
+    if (person.secret && person.account !== Keypair.fromSecret(person.secret).publicKey()) {
       throw new Error(`${person.name}’s key does not match the account in the book.`);
     }
-    const party: RunParty = {
+    if (person.secret) await friendbotFund(person.account);
+    onEvent({ kind: "step", text: `${person.name} is using their own account.` });
+    const pvk = personPvk(person, addrF);
+    employees.push({
       name: person.name,
       publicKey: person.account,
       secret: person.secret,
       sk: person.sk,
-    };
-    await friendbotFund(party.publicKey);
-    onEvent({ kind: "step", text: `${person.name} is using their own key.` });
-    employees.push({
-      ...party,
+      pvkX: pvk.x.toString(),
+      pvkY: pvk.y.toString(),
       work: person.work,
       amount: person.amount,
       transferTx: null,
@@ -309,6 +313,64 @@ async function friendbotFund(publicKey: string): Promise<void> {
 
 function keysFor(party: RunParty, addrF: bigint): KeyPair {
   return deriveKeys(BigInt(party.sk), addrF);
+}
+
+function personPvk(person: PayrollPerson, addrF: bigint): { x: bigint; y: bigint } {
+  if (person.pvkX && person.pvkY) return { x: BigInt(person.pvkX), y: BigInt(person.pvkY) };
+  if (person.sk) {
+    const pvk = deriveKeys(BigInt(person.sk), addrF).PVK;
+    return { x: pvk.x, y: pvk.y };
+  }
+  throw new Error(`${person.name} has no viewing key. Finish Join on that person’s computer.`);
+}
+
+function employeePvk(employee: RunEmployee, addrF: bigint) {
+  if (employee.pvkX && employee.pvkY) {
+    return Grumpkin.fromAffine({ x: BigInt(employee.pvkX), y: BigInt(employee.pvkY) });
+  }
+  if (employee.sk) return deriveKeys(BigInt(employee.sk), addrF).PVK;
+  throw new Error(`${employee.name} has no viewing key. Finish Join on that person’s computer.`);
+}
+
+async function registerEmployeeIfNeeded(
+  client: ChainClient,
+  prover: ReturnType<typeof proverFromArtifact>,
+  employee: RunEmployee,
+  addrF: bigint,
+  onEvent: (event: PayrollEvent) => void,
+): Promise<void> {
+  if (await client.isRegistered(employee.publicKey)) {
+    onEvent({
+      kind: "line",
+      name: employee.name,
+      account: employee.publicKey,
+      state: "registered",
+    });
+    return;
+  }
+  if (!employee.secret || !employee.sk) {
+    throw new Error(`${employee.name} has not finished Join on their computer.`);
+  }
+  await registerIfNeeded(
+    client,
+    prover,
+    {
+      name: employee.name,
+      publicKey: employee.publicKey,
+      secret: employee.secret,
+      sk: employee.sk,
+    },
+    keysFor(
+      {
+        name: employee.name,
+        publicKey: employee.publicKey,
+        secret: employee.secret,
+        sk: employee.sk,
+      },
+      addrF,
+    ),
+    onEvent,
+  );
 }
 
 function signerFor(party: RunParty): Signer {

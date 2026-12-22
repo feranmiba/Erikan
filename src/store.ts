@@ -1,3 +1,8 @@
+export type ViewingKey = {
+  x: string;
+  y: string;
+};
+
 export type Person = {
   id: string;
   name: string;
@@ -5,6 +10,7 @@ export type Person = {
   amount: string;
   account: string | null;
   paid: boolean;
+  pvk?: ViewingKey | null;
 };
 
 export type HeldKey = {
@@ -38,6 +44,7 @@ export function loadBook(): Book {
       people: parsed.people.filter(isPerson).map((person) => ({
         ...person,
         amount: typeof person.amount === "string" ? person.amount : "",
+        pvk: isViewingKey(person.pvk) ? person.pvk : null,
       })),
     };
   } catch {
@@ -60,6 +67,12 @@ function isPerson(value: unknown): value is Person {
     (person.account === null || typeof person.account === "string") &&
     typeof person.paid === "boolean"
   );
+}
+
+function isViewingKey(value: unknown): value is ViewingKey {
+  if (!value || typeof value !== "object") return false;
+  const key = value as ViewingKey;
+  return typeof key.x === "string" && typeof key.y === "string" && key.x.length > 0 && key.y.length > 0;
 }
 
 export function isStellarAccount(value: string): boolean {
