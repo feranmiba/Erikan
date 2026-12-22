@@ -10,10 +10,11 @@ This is a **testnet prototype**. On-chain proofs from the confidential-token lib
 
 EriKan keeps a staff list for one pay period and pays the unpaid lines on Stellar testnet.
 
-- The employer writes each person’s name, work, and amount.
+- The employer writes each person’s name, work, and amount. The book can pay a fixed amount, or stream earned balances across a pay window.
 - Each person connects their Freighter wallet and joins. The book keeps the public account. The join record has no secret.
-- **Run payroll** asks the employer’s Freighter wallet to sign, pays each unpaid line, and marks the line paid on the EriKan run contract.
-- A second press skips anyone already paid.
+- On a fixed run, **Run payroll** asks the employer’s Freighter wallet to sign, pays each unpaid line, and marks the line paid on the EriKan run contract.
+- On a streaming run, **Pay accrued now** sends what has vested. **Run full payroll** then sends only what is still owed.
+- A second press skips anyone already settled.
 - After a run in that browser, **Auditor** opens every amount. **Payslip** opens only the amount for a key held on that computer.
 
 The staff list and viewing keys stay in the browser that holds them. Wallet secrets stay in Freighter. Amounts from a browser run are not published on the site.
@@ -28,14 +29,14 @@ A judge can try the whole path on the live site. Cloning the repo is optional.
 
 Judges can use the live app with Freighter. No clone or secret is required.
 
-1. Open [erikan.vercel.app](https://erikan.vercel.app/). If this browser already has a book from an earlier visit, open **Settings** and clear it first.
-2. On **Book**, name the period and add two people. Use small whole amounts, such as `1` and `2`.
+1. Open [erikan.vercel.app](https://erikan.vercel.app/) and click **Connect wallet** to connect Freighter on Stellar Testnet. (Book, Join, Run, Auditor, Payslip, Activity, and Settings stay hidden while no wallet is connected.) If this browser already has a book from an earlier visit, open **Settings** and clear it first.
+2. On **Book**, name the period and add two people manually (or import a `name,work,amount` CSV). Use small whole amounts, such as `1` and `2`. Leave the schedule on **Fixed run**, or switch to **Streaming / Scheduled** if you want to try accrual.
 3. Join each person. On one computer, open **Join**, pick the line, enter the wallet, connect Freighter, and press **Join with this wallet**. For a second computer, copy that person’s invite from **Book**, open it there, connect that person’s wallet, and paste the join record back into the employer’s book.
-4. On **Run**, connect the employer wallet and press **Run payroll**. Freighter asks the employer to sign. The page shows one live status sentence. Each paid line updates in place and links to the transfer. The first run can take a few minutes while the browser builds proofs.
-5. Press **Run payroll** again. Anyone already paid is skipped.
-6. Open **Auditor** to read every amount from that run. Open **Payslip** on a computer that holds a person’s key.
+4. On **Run**, confirm the connected employer wallet is funded on Testnet (a one-click Friendbot helper is built into the page). On a fixed run, press **Run payroll**. On a streaming run, press **Pay accrued now**, then **Run full payroll** to send the remainder. Freighter asks the employer to sign. The page shows one live status sentence and progress bar. Each paid line updates in place and links to the transfer. The first run can take a few minutes while the browser builds proofs.
+5. Press the same pay button again. Anyone already settled is skipped. After an accrued payment, **Run full payroll** pays only the unpaid remainder.
+6. Open **Auditor** to read every amount from that run. Open **Payslip** on a computer that holds a person’s key, and optionally print or save a PDF receipt.
 
-If a line has not joined, **Run payroll** stops and names that person.
+If a line has not joined, the pay run stops and names that person.
 
 The employer pays from the connected Freighter wallet. Each employee enters and connects their own wallet when they join. EriKan uses the Stellar SDK to read accounts and submit the signed transactions. Freighter keeps the secret and signs.
 
@@ -61,12 +62,24 @@ Home is the desk for the current period. An empty book stays empty until someone
 
 ## How to pay a period
 
-1. On **Book**, name the period and add each person with a name, the work, and a whole amount. The list stays in this browser.
-2. Join each person. Same-computer join is on **Join**. A person on another computer opens their invite, creates keys there, and sends the join record back. Paste that record into the book. The book keeps only the public account.
-3. On **Run**, press **Run payroll**. This browser funds the employer, registers any account that is not registered yet, opens a contract run, and pays each unpaid line on Stellar testnet.
-4. Watch the live status sentence. Each paid line links to its transfer on Stellar testnet.
-5. Press **Run payroll** again. Anyone already paid is skipped.
-6. Open **Auditor** to read every amount from that run. Each person opens **Payslip** on the computer that holds their key.
+1. Connect your Freighter wallet on Stellar Testnet to unlock the workspace.
+2. On **Book**, name the period and add each person with a name, the work, and a whole amount (or import a `name,work,amount` CSV). The list stays in this browser. Keep **Fixed run**, or switch to **Streaming / Scheduled** and set the accrual window.
+3. Join each person. Same-computer join is on **Join**. A person on another computer opens their invite, connects their Freighter wallet, generates their local viewing key, and sends the join record back. Paste that record into the book. The book keeps only the public account and public viewing key.
+4. On **Run**, pay from the connected employer wallet. A fixed run uses **Run payroll**. A streaming run can use **Pay accrued now** for the vested whole amount, then **Run full payroll** for the remainder. Freighter signs, the run registers any account that is not registered yet, opens a contract run, and pays each unpaid line on Stellar testnet.
+5. Watch the live status sentence and progress bar. Each paid line links to its transfer on Stellar testnet.
+6. Press the same pay button again. Anyone already settled is skipped. After accrual, **Run full payroll** pays only what is still owed.
+7. Open **Auditor** to read every amount from that run. Each person opens **Payslip** on the computer that holds their key and can print or save a PDF receipt.
+
+## Finished vs. prototype / simulated
+
+| Area | Status | Details |
+| --- | --- | --- |
+| Soroban run contract (`contracts/pay-run`) | Live on Testnet | Deployed at `CDIZ…NAG4`. Stores hashed line IDs, amount commitments, and idempotent `mark_paid` status. |
+| Confidential transfers | Live on Testnet (prototype) | Uses shared Stellar Testnet confidential token `CCHX…JWD5`. Proofs are built with `{ zk: false }`, so salaries are **not** zero-knowledge on-chain. |
+| Freighter wallet & access gating | Live | Employer and employees sign with Freighter; disconnecting hides Book, Join, Run, Auditor, Payslip, Activity, and Settings. |
+| Streaming & scheduled accrual pay | Live | Employers can set a pay window on Book to stream earned balances live with a countdown. **Pay accrued now** settles the vested whole amount. **Run full payroll** then pays only the remainder, from the same confidential history. |
+| Auditor & Payslip views + PDF receipt | Live | Decrypted locally in the browser using the demo auditor key (`auditor 0`) or the employee’s local viewing key. |
+| Homepage run preview & Privacy Lens | Simulated | Clearly labeled illustrative previews using fictional names (`Amina Bello`, `Kofi Mensah`, `Tunde Okafor`) and sample amounts. |
 
 ## Demo run
 
@@ -144,9 +157,10 @@ Accounts, line salts, and secrets are written to `.pay-run/` and are not part of
 
 ## What works now
 
-- Name a period and add people to the book with an amount.
+- Name a period and add people to the book with an amount. The book can stay on a fixed run or stream earned balances across a pay window.
 - Each person can join from their own computer, or from the same computer as the book. The staff list keeps the public account only.
-- Run payroll pays unpaid lines from the Run page, and a second press skips anyone already paid.
+- A fixed run pays unpaid lines from the Run page, and a second press skips anyone already paid.
+- A streaming run can pay the accrued whole amount first. **Run full payroll** then rebuilds the employer balance from earlier chain events and pays only the remainder.
 - The EriKan contract records hashed line IDs and paid status for the run.
 - After a run in the browser, Auditor opens the amounts. Each employee’s key opens only that employee’s payment. Those amounts are not published on the site.
 - A fresh browser shows the December 2026 testnet run on Activity, with links to the transfers and contract marks. After a run in that browser, Activity shows that run.
@@ -157,7 +171,7 @@ Accounts, line salts, and secrets are written to `.pay-run/` and are not part of
 - On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.
 - The run contract cannot see a confidential transfer. It only stores the employer’s mark after the run has checked the chain.
 - Staff names in the December run are demo values. The amounts are not published on the site. The accounts and transaction hashes are real testnet records.
-- Each person joins from their own computer by connecting their Freighter wallet.
+- Each person joins by connecting their Freighter wallet, on the employer’s computer or from an invite on their own computer.
 - The employer pays from the connected Freighter wallet. The book does not hold that wallet’s secret.
 - The employer still uses the published demo auditor key, auditor 0 on the shared testnet token.
 - There is no second approver. One employer browser holds the book and starts the run.

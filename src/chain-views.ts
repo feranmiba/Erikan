@@ -40,13 +40,17 @@ export async function openAuditorView(run: VisitorRun): Promise<AuditorLine[]> {
 
   const lines: AuditorLine[] = [];
   for (const employee of run.employees) {
-    const event = transfers.find((item) => item.to === employee.publicKey);
+    const events = transfers.filter((item) => item.to === employee.publicKey);
+    const event = events.at(-1);
     if (!event) throw new Error(`No transfer event for ${employee.name} yet.`);
-    const audited = auditTransferSenderChannel(AUDITOR_SECRET, event);
+    const amount = events.reduce(
+      (sum, item) => sum + auditTransferSenderChannel(AUDITOR_SECRET, item).amount,
+      0n,
+    );
     lines.push({
       name: employee.name,
       work: employee.work,
-      amount: audited.amount.toString(),
+      amount: amount.toString(),
       transferTx: event.txHash,
     });
   }
@@ -60,7 +64,7 @@ export async function openHeldPayslip(account: string, sk: string, name: string,
     contracts: TESTNET.contracts,
   });
   const latest = await client.latestLedger();
-  const startLedger = Math.max(TESTNET.deployedAtLedger, latest - 100_000);
+  const startLedger = await retainedStart(client, Math.max(TESTNET.deployedAtLedger, latest - 100_000));
   const fetched = await fetchEvents(client, {
     startLedger,
     contractId: TESTNET.contracts.token,
@@ -78,12 +82,15 @@ export async function openHeldPayslip(account: string, sk: string, name: string,
     address: account,
     fromLedger: startLedger,
   });
-  const opened = own.decryptIncoming(event.rE, event.vTilde, event.sigma);
+  const amount = transfers.reduce(
+    (sum, item) => sum + own.decryptIncoming(item.rE, item.vTilde, item.sigma).vTransfer,
+    0n,
+  );
   const local = loadLocalInvite();
   return {
     name: local?.name || name,
     work: local?.work || work,
-    amount: opened.vTransfer.toString(),
+    amount: amount.toString(),
     transferTx: event.txHash,
     otherName: "",
     otherKeyOpenedOtherAmount: false,
@@ -94,7 +101,8 @@ export async function openPayslip(run: VisitorRun, account: string, sk: string):
   const employee = run.employees.find((person) => person.publicKey === account);
   if (!employee) throw new Error("That account is not in this browser’s run.");
   const { client, transfers } = await loadTransfers(run);
-  const event = transfers.find((item) => item.to === employee.publicKey);
+  const events = transfers.filter((item) => item.to === employee.publicKey);
+  const event = events.at(-1);
   if (!event) throw new Error(`No transfer event for ${employee.name} yet.`);
 
   const addrF = addressToField(TESTNET.contracts.token);
@@ -105,7 +113,10 @@ export async function openPayslip(run: VisitorRun, account: string, sk: string):
     address: employee.publicKey,
     fromLedger: run.fromLedger,
   });
-  const opened = own.decryptIncoming(event.rE, event.vTilde, event.sigma);
+  const amount = events.reduce(
+    (sum, item) => sum + own.decryptIncoming(item.rE, item.vTilde, item.sigma).vTransfer,
+    0n,
+  );
 
   const other = run.employees.find((person) => person.publicKey !== employee.publicKey);
   let otherName = "";
@@ -115,7 +126,7 @@ export async function openPayslip(run: VisitorRun, account: string, sk: string):
     if (!otherEvent) throw new Error(`No transfer event for ${other.name} yet.`);
     try {
       const wrong = own.decryptIncoming(otherEvent.rE, otherEvent.vTilde, otherEvent.sigma);
-      otherKeyOpenedOtherAmount = wrong.vTransfer === BigInt(other.amount);
+      otherKeyOpenedOtherAmount = wrong.vTransfer === BigInt(other.targetAmount ?? other.amount);
     } catch {
       otherKeyOpenedOtherAmount = false;
     }
@@ -125,7 +136,7 @@ export async function openPayslip(run: VisitorRun, account: string, sk: string):
   return {
     name: employee.name,
     work: employee.work,
-    amount: opened.vTransfer.toString(),
+    amount: amount.toString(),
     transferTx: event.txHash,
     otherName,
     otherKeyOpenedOtherAmount,
@@ -141,11 +152,23 @@ async function loadTransfers(run: VisitorRun): Promise<{ client: ChainClient; tr
     contracts: TESTNET.contracts,
   });
   const fetched = await fetchEvents(client, {
-    startLedger: run.fromLedger,
+    startLedger: await retainedStart(client, run.fromLedger),
     contractId: TESTNET.contracts.token,
   });
   const transfers = fetched.events.filter(
     (event): event is TransferEvent => event.type === "transfer" && event.from === run.employer.publicKey,
   );
   return { client, transfers };
+}
+
+async function retainedStart(client: ChainClient, wanted: number): Promise<number> {
+  const latest = await client.latestLedger();
+  let floor = Math.max(1, latest - 120960 + 2);
+  try {
+    const health = await client.server.getHealth();
+    if (health.oldestLedger) floor = health.oldestLedger + 1;
+  } catch {
+    // Keep the retention estimate if health is unavailable.
+  }
+  return Math.min(latest, Math.max(wanted, floor));
 }

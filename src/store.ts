@@ -19,17 +19,90 @@ export type HeldKey = {
   sk: string;
 };
 
+export type PayMode = "fixed" | "streaming";
+
+export type PaySchedule = {
+  mode: PayMode;
+  startAt: string;
+  endAt: string;
+};
+
 export type Book = {
   period: string;
   people: Person[];
+  schedule?: PaySchedule;
 };
 
 const STORAGE_KEY = "paybook.book.v1";
 
+function toLocalInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function defaultSchedule(mode: PayMode = "fixed"): PaySchedule {
+  const now = new Date();
+  const start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const end = new Date(now.getTime() + 23 * 24 * 60 * 60 * 1000);
+  return {
+    mode,
+    startAt: toLocalInputValue(start),
+    endAt: toLocalInputValue(end),
+  };
+}
+
+export function accrualProgress(schedule: PaySchedule | undefined, nowMs: number): number {
+  if (!schedule) return 1;
+  const start = Date.parse(schedule.startAt);
+  const end = Date.parse(schedule.endAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 1;
+  if (nowMs <= start) return 0;
+  if (nowMs >= end) return 1;
+  return (nowMs - start) / (end - start);
+}
+
+export function accruedExact(fullAmount: string, progress: number): number {
+  if (!isAmount(fullAmount)) return 0;
+  return Number(fullAmount) * Math.min(1, Math.max(0, progress));
+}
+
+export function accruedWhole(fullAmount: string, progress: number): number {
+  return Math.floor(accruedExact(fullAmount, progress));
+}
+
+export function formatCountdown(targetIso: string, nowMs: number): string {
+  const target = Date.parse(targetIso);
+  if (!Number.isFinite(target)) return "No date set";
+  const diff = target - nowMs;
+  if (diff <= 0) return "Pay window complete · Due now";
+  const totalSeconds = Math.floor(diff / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days}d`);
+  parts.push(`${String(hours).padStart(2, "0")}h`);
+  parts.push(`${String(minutes).padStart(2, "0")}m`);
+  parts.push(`${String(seconds).padStart(2, "0")}s`);
+  return parts.join(" ");
+}
+
 const emptyBook = (): Book => ({
   period: "December 2026",
   people: [],
+  schedule: defaultSchedule("fixed"),
 });
+
+function isSchedule(value: unknown): value is PaySchedule {
+  if (!value || typeof value !== "object") return false;
+  const s = value as PaySchedule;
+  return (
+    (s.mode === "fixed" || s.mode === "streaming") &&
+    typeof s.startAt === "string" &&
+    typeof s.endAt === "string"
+  );
+}
 
 export function loadBook(): Book {
   try {
@@ -46,6 +119,7 @@ export function loadBook(): Book {
         amount: typeof person.amount === "string" ? person.amount : "",
         pvk: isViewingKey(person.pvk) ? person.pvk : null,
       })),
+      schedule: isSchedule(parsed.schedule) ? parsed.schedule : defaultSchedule("fixed"),
     };
   } catch {
     return emptyBook();

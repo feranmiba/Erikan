@@ -293,3 +293,26 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+@media print {
+  header,
+  footer,
+  .no-print,
+  .ambient-grid {
+    display: none !important;
+  }
+
+  body,
+  .ambient-canvas {
+    background: #ffffff !important;
+    color: #0a1620 !important;
+  }
+
+  .print-receipt {
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0a1620 !important;
+    break-inside: avoid;
+  }
+}

@@ -18,7 +18,7 @@ Judges score out of 100: working product 30, innovation 25, market fit 25, code 
 
 ## Still needed before you submit
 
-1. Commit and push the updated `README.md` so the public repo matches the live product.
+1. Confirm the public repo README matches the live product after this push.
 2. Decide whether `SUBMISSION.md` should stay private to you or go in the repo. Judges only need the README.
 3. Add a GitHub repo description, for example: `Testnet pay book for Stellar. Each person keeps their own keys. A stopped run skips anyone already paid.`
 4. Choose a license if you want the public repo to be open source in the usual sense. The repo currently has no license file.
@@ -47,13 +47,13 @@ EriKan is a testnet pay book. An employer writes a staff list, each person joins
 
 EriKan is a Stellar testnet prototype for one pay period.
 
-The employer writes each person’s name, work, and amount. Each person creates their own keys, either on the same computer or from an invite on another computer. The book keeps the public account. The join record has no secret.
+The employer writes each person’s name, work, and amount (or imports a CSV). Each person connects their Freighter wallet and generates their local viewing key, either on the same computer or from an invite link on another computer. The book keeps only the public account and public viewing key. The join record has no secret.
 
-Run payroll funds a Friendbot testnet employer in the browser that holds the book, registers accounts that still need it, pays each unpaid line with the shared testnet confidential token, and marks that line paid on EriKan’s own Soroban run contract. A second press skips anyone already paid.
+A fixed run asks the employer’s connected Freighter wallet to sign, registers accounts that still need it, pays each unpaid line with the shared testnet confidential token, and marks that line paid on EriKan’s own Soroban run contract. A streaming run can pay the accrued whole amount first; **Run full payroll** then pays only the remainder. A second press skips anyone already settled.
 
-After a run, Auditor opens every amount from that run. Payslip opens only the payment for a key held on that computer. Amounts from a browser run are not published on the site.
+After a run, Auditor opens every amount from that run. Payslip opens only the payment for a key held on that computer and includes a printable PDF receipt. Amounts from a browser run are not published on the site. Disconnecting the wallet hides the book and all workspace views.
 
-This is a testnet prototype. On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain. The employer payer is a Friendbot-funded testnet account, not a Freighter wallet. The run uses the published demo auditor key, auditor 0.
+This is a testnet prototype. On-chain proofs from the confidential-token library are built with `zk: false` and are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain. The run uses the published demo auditor key, auditor 0. Homepage previews are labeled illustrative simulations.
 
 Live app: https://erikan.vercel.app/
 Source: https://github.com/feranmiba/Erikan
@@ -69,7 +69,7 @@ https://erikan.vercel.app/
 
 ### How judges should try it
 
-Open https://erikan.vercel.app/. Add two people on Book with small whole amounts. Join each person, then press Run payroll. Press it again to see already-paid lines skipped. Open Auditor, then Payslip. On a fresh browser, Activity shows the December 2026 testnet hashes. Full steps are in the README under How to run.
+Open https://erikan.vercel.app/. Connect Freighter on Stellar Testnet. Add two people on Book with small whole amounts. Join each person, then press Run payroll. Press it again to see already-paid lines skipped. To try accrual, switch Book to Streaming / Scheduled, press Pay accrued now, then Run full payroll for the remainder. Open Auditor, then Payslip. On a fresh browser, Activity shows the December 2026 testnet hashes. Full steps are in the README under How to run.
 
 ### Contract and transactions
 
@@ -104,9 +104,9 @@ December 2026 run:
 Say this plainly if the form asks what is mocked or unfinished:
 
 - Testnet only. No mainnet payroll.
-- On-chain confidential-token proofs are not yet zero-knowledge.
-- The employer pays from a Friendbot-funded testnet account in the browser, not from Freighter.
+- On-chain confidential-token proofs are built with `zk: false` and are not yet zero-knowledge.
 - Auditor 0 is the published demo auditor key.
+- Homepage live run preview and Privacy Lens use fictional names and sample amounts (labeled as simulations).
 - December staff names are demo values. Those amounts stay unpublished.
 - No second approver.
 
@@ -148,7 +148,6 @@ Keep it under three minutes if you record one.
 - private salaries on-chain
 - production payroll
 - mainnet
-- Freighter connect
 - zero-knowledge salaries
 
 ## After you win, if you do

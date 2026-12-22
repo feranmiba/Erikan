@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
   CheckCircle2,
   Copy,
+  Download,
+  Droplets,
   ExternalLink,
   Eye,
   KeyRound,
@@ -13,16 +15,20 @@ import {
   LogOut,
   Menu,
   Moon,
+  Printer,
   ShieldCheck,
   Sparkles,
   Sun,
   Unlock,
+  Upload,
   Wallet,
 } from "lucide-react";
 import { EriKanLogo, EriKanMark } from "@/components/erikan-logo";
 import { PathSteps } from "@/components/path-steps";
 import { PrivacyLens } from "@/components/privacy-lens";
+import { SchedulePanel, useLiveClock } from "@/components/schedule-panel";
 import { SpellLine } from "@/components/spell-line";
+import { TransferCompare } from "@/components/transfer-compare";
 import { PageMotion, Reveal } from "@/components/reveal";
 import { RunPreview } from "@/components/run-preview";
 import { TESTNET } from "./deployments";
@@ -88,6 +94,9 @@ import {
 import { parseHash, titleFor, type Route } from "./routes";
 import { clearVisitorRun, loadVisitorRun, publicRun, type PublicRun } from "./run-store";
 import {
+  accrualProgress,
+  accruedExact,
+  accruedWhole,
   clearBook,
   dropKey,
   isAmount,
@@ -99,6 +108,7 @@ import {
   saveKey,
   type Book,
   type HeldKey,
+  type PaySchedule,
   type Person,
 } from "./store";
 import { currentTheme, toggleTheme, type Theme } from "./theme";
@@ -191,6 +201,9 @@ export default function App() {
   const [payslipError, setPayslipError] = useState("");
   const [payslipView, setPayslipView] = useState<PayslipView | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
+  const [faucetBusy, setFaucetBusy] = useState(false);
+  const [faucetNote, setFaucetNote] = useState("");
+  const [csvNote, setCsvNote] = useState("");
 
   const people = useMemo(() => markedPeople(book, chainRun, payrollPaid), [book, chainRun, payrollPaid]);
   const person = people.find((item) => item.id === parsed.personId);
@@ -328,6 +341,77 @@ export default function App() {
     }
   }
 
+  function handleImportCsv(text: string) {
+    const lines = text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (lines.length === 0) {
+      setCsvNote("That CSV file is empty.");
+      return;
+    }
+    const existingNames = new Set(book.people.map((p) => p.name.toLowerCase()));
+    const added: Person[] = [];
+    let skipped = 0;
+
+    for (const [idx, raw] of lines.entries()) {
+      const parts = raw.split(",").map((cell) => cell.trim().replace(/^"|"$/g, ""));
+      if (parts.length < 3) {
+        skipped += 1;
+        continue;
+      }
+      const [rowName, rowWork, rowAmount] = parts;
+      if (idx === 0 && rowName.toLowerCase() === "name" && rowAmount.toLowerCase().includes("amount")) {
+        continue;
+      }
+      if (!rowName || !rowWork || !isAmount(rowAmount) || existingNames.has(rowName.toLowerCase())) {
+        skipped += 1;
+        continue;
+      }
+      existingNames.add(rowName.toLowerCase());
+      added.push({
+        id: newId(),
+        name: rowName,
+        work: rowWork,
+        amount: rowAmount,
+        account: null,
+        paid: false,
+      });
+    }
+
+    if (added.length > 0) {
+      persistBook({ ...book, people: [...book.people, ...added] });
+    }
+    setCsvNote(
+      added.length > 0
+        ? `Imported ${added.length} ${added.length === 1 ? "person" : "people"}${skipped > 0 ? ` (${skipped} skipped)` : ""}.`
+        : "No valid rows found. Use columns: name,work,amount",
+    );
+  }
+
+  async function fundWalletViaFriendbot() {
+    if (!wallet || faucetBusy) return;
+    setFaucetBusy(true);
+    setFaucetNote("");
+    try {
+      const res = await fetch(`${TESTNET.friendbot}?addr=${encodeURIComponent(wallet)}`);
+      if (res.ok) {
+        setFaucetNote("Funded on Stellar Testnet via Friendbot.");
+      } else {
+        const body = await res.text().catch(() => "");
+        if (body.includes("createAccountAlreadyExist")) {
+          setFaucetNote("This Testnet wallet is already funded.");
+        } else {
+          setFaucetNote("Friendbot did not fund this account. Try again or check Testnet.");
+        }
+      }
+    } catch {
+      setFaucetNote("Could not reach Stellar Friendbot.");
+    } finally {
+      setFaucetBusy(false);
+    }
+  }
+
   function addPerson(event: FormEvent) {
     event.preventDefault();
     const nextName = name.trim();
@@ -445,7 +529,7 @@ export default function App() {
     }
   }
 
-  async function startPayroll() {
+  async function startPayroll(settlementMode: "full" | "accrued" = "full") {
     if (payrollRunning) return;
     if (!wallet) {
       setStaffError("Connect the employer wallet in Freighter.");
@@ -467,10 +551,24 @@ export default function App() {
       setStaffError(`${missingKey.name} joined, but this browser has neither their key nor their viewing key.`);
       return;
     }
+    const useAccrued = settlementMode === "accrued" && book.schedule?.mode === "streaming";
+    const progress = useAccrued ? accrualProgress(book.schedule, Date.now()) : 1;
+    if (useAccrued) {
+      const tooSmall = book.people.find((item) => accruedWhole(item.amount, progress) < 1);
+      if (tooSmall) {
+        setStaffError(
+          `${tooSmall.name} has less than 1 whole unit accrued so far. Wait for more accrual or press Run full payroll.`,
+        );
+        return;
+      }
+    }
+    const runPeriod = useAccrued
+      ? `${book.period} · Accrued ${Math.round(progress * 100)}%`
+      : book.period;
     setStaffError("");
     setPayrollError("");
     setPayrollDone("");
-    setPayrollNow("Starting the pay run.");
+    setPayrollNow(useAccrued ? "Starting accrued pay checkpoint." : "Starting the pay run.");
     setPayrollLive({});
     setPayrollPaid(new Set());
     setPayrollRunning(true);
@@ -478,7 +576,7 @@ export default function App() {
       const { runPayroll } = await import("./payroll");
       await runPayroll(
         {
-          period: book.period,
+          period: runPeriod,
           employer: wallet,
           people: book.people.map((item) => {
             if (!item.account) throw new Error(`${item.name} has not joined yet.`);
@@ -487,7 +585,7 @@ export default function App() {
             return {
               name: item.name,
               work: item.work,
-              amount: item.amount,
+              amount: useAccrued ? String(accruedWhole(item.amount, progress)) : item.amount,
               account: item.account,
               secret: heldHere?.secret,
               sk: heldHere?.sk,
@@ -795,11 +893,14 @@ export default function App() {
             bookQuery={bookQuery}
             bookFilter={bookFilter}
             copyNote={copyNote}
+            csvNote={csvNote}
             importText={importText}
             importError={importError}
             importBusy={importBusy}
             removeId={removeId}
             payrollLive={payrollLive}
+            onImportCsv={handleImportCsv}
+            onSchedule={(schedule) => persistBook({ ...book, schedule })}
             onPeriodBlur={(value) => {
               const next = value.trim();
               if (!next) {
@@ -841,11 +942,14 @@ export default function App() {
             wallet={wallet}
             walletBusy={walletBusy}
             walletError={walletError}
+            faucetBusy={faucetBusy}
+            faucetNote={faucetNote}
             copyNote={copyNote}
             payrollLive={payrollLive}
             onJoinFor={setJoinFor}
             onJoinWallet={setJoinWallet}
             onConnect={() => void connectEmployerOrEmployee()}
+            onFundTestnet={() => void fundWalletViaFriendbot()}
             onJoinHere={(event) => void joinHere(event)}
             onInviteJoin={(invite) => void finishInviteJoin(invite)}
             onCopyRecord={async (text) => {
@@ -873,8 +977,12 @@ export default function App() {
             wallet={wallet}
             walletBusy={walletBusy}
             walletError={walletError}
+            faucetBusy={faucetBusy}
+            faucetNote={faucetNote}
             onConnect={() => void connectEmployerOrEmployee()}
-            onRun={() => void startPayroll()}
+            onFundTestnet={() => void fundWalletViaFriendbot()}
+            onRun={() => void startPayroll("full")}
+            onRunAccrued={() => void startPayroll("accrued")}
             onDownloadStaff={() => {
               const ready = staffReady(book);
               if (ready.error) {
@@ -1055,6 +1163,22 @@ function WalletGate({
                 {walletError}
               </p>
             )}
+            <Separator />
+            <div className="grid gap-2 text-center text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">Judge quick setup (Stellar Testnet)</p>
+              <p>
+                1. Install{" "}
+                <a
+                  className="font-medium text-primary underline underline-offset-4"
+                  href="https://www.freighter.app/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Freighter wallet
+                </a>{" "}
+                and switch to <strong>Testnet</strong>. 2. Connect above. 3. Fund with one click on the Run page via Friendbot.
+              </p>
+            </div>
           </CardContent>
         </Card>
       </Reveal>
@@ -1327,6 +1451,9 @@ function HomePage({
         </Reveal>
       </section>
 
+      {/* Real On-Chain Transfer Comparison */}
+      <TransferCompare />
+
       {/* Bento Grid: What the book keeps straight */}
       <section className="grid gap-7">
         <Reveal>
@@ -1448,11 +1575,14 @@ function BookPage(props: {
   bookQuery: string;
   bookFilter: BookFilter;
   copyNote: string;
+  csvNote: string;
   importText: string;
   importError: string;
   importBusy: boolean;
   removeId: string;
   payrollLive: Record<string, { state: string; tx?: string }>;
+  onImportCsv: (text: string) => void;
+  onSchedule: (schedule: PaySchedule) => void;
   onPeriodBlur: (value: string) => void;
   onName: (value: string) => void;
   onWork: (value: string) => void;
@@ -1467,6 +1597,7 @@ function BookPage(props: {
   onRemove: (id: string) => void;
 }) {
   const waiting = props.book.people.filter((person) => !person.account);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
   return (
     <PageLayout
       title="The book"
@@ -1481,6 +1612,12 @@ function BookPage(props: {
           <Field label="Period" error={props.periodError}>
             <Input defaultValue={props.book.period} onBlur={(event) => props.onPeriodBlur(event.target.value)} />
           </Field>
+          <SchedulePanel
+            schedule={props.book.schedule}
+            people={props.people}
+            editable
+            onChange={props.onSchedule}
+          />
           <form className="grid gap-4" onSubmit={props.onAdd} noValidate>
             <div className="grid gap-4">
               <Field label="Name" error={props.nameError}>
@@ -1495,7 +1632,50 @@ function BookPage(props: {
                 </Field>
               </div>
             </div>
-            <Button type="submit">Add to the book</Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit">Add to the book</Button>
+              <input
+                ref={csvInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  void file.text().then((text) => props.onImportCsv(text));
+                  event.target.value = "";
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                onClick={() => csvInputRef.current?.click()}
+              >
+                <Upload className="size-4" />
+                Import CSV
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="gap-1.5 text-muted-foreground"
+                onClick={() => {
+                  const sample = "name,work,amount\nAmina Bello,Nurse,2\nKofi Mensah,Driver,1\n";
+                  const blob = new Blob([sample], { type: "text/csv" });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = "erikan-sample-staff.csv";
+                  link.click();
+                  URL.revokeObjectURL(url);
+                }}
+              >
+                <Download className="size-3.5" />
+                Sample CSV
+              </Button>
+            </div>
+            {props.csvNote && <p className="text-sm text-muted-foreground">{props.csvNote}</p>}
           </form>
           <FactRow people={props.people} />
           {waiting.length > 0 && (
@@ -1539,6 +1719,7 @@ function BookPage(props: {
             people={props.filtered}
             empty={props.book.people.length === 0 ? "The book has no one in it yet." : "No line matches that search."}
             payrollLive={props.payrollLive}
+            schedule={props.book.schedule}
             editable
             removeId={props.removeId}
             onAskRemove={props.onAskRemove}
@@ -1564,11 +1745,14 @@ function JoinPage(props: {
   wallet: string;
   walletBusy: boolean;
   walletError: string;
+  faucetBusy: boolean;
+  faucetNote: string;
   copyNote: string;
   payrollLive: Record<string, { state: string; tx?: string }>;
   onJoinFor: (value: string) => void;
   onJoinWallet: (value: string) => void;
   onConnect: () => void;
+  onFundTestnet: () => void;
   onJoinHere: (event: FormEvent) => void;
   onInviteJoin: (invite: JoinInvite) => void;
   onCopyRecord: (text: string) => void;
@@ -1598,8 +1782,11 @@ function JoinPage(props: {
                   joinWallet={props.joinWallet}
                   walletBusy={props.walletBusy}
                   walletError={props.walletError}
+                  faucetBusy={props.faucetBusy}
+                  faucetNote={props.faucetNote}
                   onJoinWallet={props.onJoinWallet}
                   onConnect={props.onConnect}
+                  onFundTestnet={props.onFundTestnet}
                 />
                 <Button disabled={props.joinBusy} onClick={() => props.onInviteJoin(invite)}>
                   {props.joinBusy ? "Registering…" : "Join with this wallet"}
@@ -1686,8 +1873,11 @@ function JoinPage(props: {
                 joinWallet={props.joinWallet}
                 walletBusy={props.walletBusy}
                 walletError={props.walletError}
+                faucetBusy={props.faucetBusy}
+                faucetNote={props.faucetNote}
                 onJoinWallet={props.onJoinWallet}
                 onConnect={props.onConnect}
+                onFundTestnet={props.onFundTestnet}
               />
               <Button type="submit" disabled={props.joinBusy}>
                 {props.joinBusy ? "Registering…" : "Join with this wallet"}
@@ -1720,7 +1910,12 @@ function JoinPage(props: {
               </div>
             </div>
           )}
-          <StaffTable people={props.people} payrollLive={props.payrollLive} editable={false} />
+          <StaffTable
+            people={props.people}
+            payrollLive={props.payrollLive}
+            schedule={props.book.schedule}
+            editable={false}
+          />
         </CardContent>
       </Card>
     </PageLayout>
@@ -1741,8 +1936,12 @@ function RunPage(props: {
   wallet: string;
   walletBusy: boolean;
   walletError: string;
+  faucetBusy: boolean;
+  faucetNote: string;
   onConnect: () => void;
+  onFundTestnet: () => void;
   onRun: () => void;
+  onRunAccrued: () => void;
   onDownloadStaff: () => void;
 }) {
   if (props.book.people.length === 0) {
@@ -1771,28 +1970,59 @@ function RunPage(props: {
   return (
     <PageLayout
       title="This run"
-      lede={`${props.book.period} pays lines that have an amount and an account, and that are not yet marked paid. Pressing Run payroll again skips anyone already paid.`}
-      note="Run payroll pays each unpaid line from the connected employer wallet. Each person joins with their own wallet. A second press skips anyone already paid."
+      lede={`${props.book.period} pays lines that have an amount and an account. Pay accrued now sends what has vested. Run full payroll sends only what is still owed.`}
+      note="Each person joins with their own wallet. The employer wallet signs every transfer. A later press pays the remainder, then skips anyone already settled."
     >
       <Card>
         <CardContent className="grid gap-4 pt-6">
           <p className="text-sm text-muted-foreground">
             The first proof can take a minute while the proving files load. Amounts from this run are not published on the site.
           </p>
+          <SchedulePanel schedule={props.book.schedule} people={props.people} editable={false} />
           <div className="grid gap-2">
             <p className="text-sm text-muted-foreground">
               {props.wallet ? `Employer wallet ${props.wallet}` : "Connect the employer wallet before running payroll."}
             </p>
             {props.walletError && <p className="text-destructive">{props.walletError}</p>}
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" disabled={props.walletBusy || props.payrollRunning} onClick={props.onConnect}>
                 {props.walletBusy ? "Connecting…" : props.wallet ? "Wallet connected" : "Connect employer wallet"}
               </Button>
+              {props.wallet && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="gap-1.5"
+                  disabled={props.faucetBusy || props.payrollRunning}
+                  onClick={props.onFundTestnet}
+                >
+                  {props.faucetBusy ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Droplets className="size-4 text-primary" />
+                  )}
+                  {props.faucetBusy ? "Funding…" : "Fund Testnet wallet (Friendbot)"}
+                </Button>
+              )}
             </div>
+            {props.faucetNote && <p className="text-sm text-muted-foreground">{props.faucetNote}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button disabled={props.payrollRunning || !props.wallet} onClick={props.onRun}>
-              {props.payrollRunning ? "Paying…" : "Run payroll"}
+            {props.book.schedule?.mode === "streaming" && (
+              <Button disabled={props.payrollRunning || !props.wallet} onClick={props.onRunAccrued}>
+                {props.payrollRunning ? "Paying…" : "Pay accrued now"}
+              </Button>
+            )}
+            <Button
+              variant={props.book.schedule?.mode === "streaming" ? "outline" : "default"}
+              disabled={props.payrollRunning || !props.wallet}
+              onClick={props.onRun}
+            >
+              {props.payrollRunning
+                ? "Paying…"
+                : props.book.schedule?.mode === "streaming"
+                  ? "Run full payroll"
+                  : "Run payroll"}
             </Button>
             <Button variant="outline" disabled={props.payrollRunning} onClick={props.onDownloadStaff}>
               Download the staff list
@@ -1854,7 +2084,12 @@ function RunPage(props: {
               </a>
             </p>
           )}
-          <StaffTable people={props.people} payrollLive={props.payrollLive} editable={false} />
+          <StaffTable
+            people={props.people}
+            payrollLive={props.payrollLive}
+            schedule={props.book.schedule}
+            editable={false}
+          />
         </CardContent>
       </Card>
     </PageLayout>
@@ -1986,30 +2221,47 @@ function PayslipPage({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ type: "spring", stiffness: 320, damping: 28 }}
-                    className="grid gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/[0.06] p-5"
+                    className="print-receipt grid gap-4 rounded-2xl border border-emerald-500/35 bg-emerald-500/[0.06] p-5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge
-                        variant="outline"
-                        className="gap-1.5 border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                      >
-                        <Unlock className="size-3.5" />
-                        Decrypted with local key
-                      </Badge>
-                      <a
-                        className="inline-flex items-center gap-1 text-sm font-medium text-primary underline underline-offset-4"
-                        href={txUrl(view.transferTx)}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Transfer
-                        <ExternalLink className="size-3.5" />
-                      </a>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <EriKanMark size={26} />
+                        <Badge
+                          variant="outline"
+                          className="gap-1.5 border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                        >
+                          <Unlock className="size-3.5" />
+                          Decrypted payslip · {book.period}
+                        </Badge>
+                      </div>
+                      <div className="no-print flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5 rounded-full"
+                          onClick={() => window.print()}
+                        >
+                          <Printer className="size-3.5" />
+                          Print / Save PDF
+                        </Button>
+                        <Button variant="outline" size="sm" className="gap-1.5 rounded-full" asChild>
+                          <a href={txUrl(view.transferTx)} target="_blank" rel="noreferrer">
+                            Transfer
+                            <ExternalLink className="size-3.5" />
+                          </a>
+                        </Button>
+                      </div>
                     </div>
                     <p className="font-serif text-5xl font-semibold tracking-tight">{view.amount}</p>
-                    <p className="font-medium">
-                      {view.name} · <span className="text-muted-foreground">{view.work}</span>
-                    </p>
+                    <div className="grid gap-1 text-sm">
+                      <p className="font-medium text-foreground">
+                        {view.name} · <span className="text-muted-foreground">{view.work}</span>
+                      </p>
+                      <p className="cipher-mask break-all text-xs text-muted-foreground">
+                        Stellar Testnet tx: {view.transferTx}
+                      </p>
+                    </div>
                     {view.otherName && (
                       <p className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Lock className="size-3.5 shrink-0 text-primary" />
@@ -2018,6 +2270,9 @@ function PayslipPage({
                           : `${view.name}’s key does not open ${view.otherName}’s amount.`}
                       </p>
                     )}
+                    <p className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+                      Compliance note: opened locally with the employee’s viewing key. The auditor key can independently verify every line in this run.
+                    </p>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -2297,6 +2552,7 @@ function StaffTable({
   people,
   empty,
   payrollLive,
+  schedule,
   editable,
   removeId,
   onAskRemove,
@@ -2306,12 +2562,17 @@ function StaffTable({
   people: Person[];
   empty?: string;
   payrollLive: Record<string, { state: string; tx?: string }>;
+  schedule?: PaySchedule;
   editable: boolean;
   removeId?: string;
   onAskRemove?: (id: string) => void;
   onRemove?: (id: string) => void;
   onKeep?: () => void;
 }) {
+  const isStreaming = schedule?.mode === "streaming";
+  const now = useLiveClock(isStreaming);
+  const progress = isStreaming ? accrualProgress(schedule, now) : 1;
+
   if (people.length === 0) return <p className="text-muted-foreground">{empty ?? "The book has no one in it yet."}</p>;
   return (
     <Table>
@@ -2319,7 +2580,7 @@ function StaffTable({
         <TableRow>
           <TableHead>Name</TableHead>
           <TableHead>Work</TableHead>
-          <TableHead>Amount</TableHead>
+          <TableHead>{isStreaming ? "Accrued / Full" : "Amount"}</TableHead>
           <TableHead>Account</TableHead>
           <TableHead>Payment</TableHead>
           {editable && <TableHead />}
@@ -2328,6 +2589,7 @@ function StaffTable({
       <TableBody>
         {people.map((person) => {
           const live = person.account ? payrollLive[person.account] : undefined;
+          const earned = isStreaming ? accruedExact(person.amount, progress) : 0;
           return (
             <TableRow key={person.id}>
               <TableCell>
@@ -2336,7 +2598,24 @@ function StaffTable({
                 </a>
               </TableCell>
               <TableCell>{person.work}</TableCell>
-              <TableCell>{person.amount || "No amount"}</TableCell>
+              <TableCell>
+                {isStreaming && isAmount(person.amount) ? (
+                  <div className="grid min-w-[7.5rem] gap-1">
+                    <span className="cipher-mask text-sm">
+                      <strong className="text-primary">{earned.toFixed(2)}</strong>
+                      <span className="text-muted-foreground"> / {person.amount}</span>
+                    </span>
+                    <div className="h-1.5 w-24 overflow-hidden rounded-full bg-secondary">
+                      <div
+                        className="h-full rounded-full bg-primary transition-all duration-500"
+                        style={{ width: `${Math.min(100, Math.round(progress * 100))}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  person.amount || "No amount"
+                )}
+              </TableCell>
               <TableCell className="max-w-[12rem] truncate">{person.account ?? "Not joined"}</TableCell>
               <TableCell>
                 <Badge
@@ -2533,8 +2812,11 @@ function WalletFields(props: {
   joinWallet: string;
   walletBusy: boolean;
   walletError: string;
+  faucetBusy: boolean;
+  faucetNote: string;
   onJoinWallet: (value: string) => void;
   onConnect: () => void;
+  onFundTestnet: () => void;
 }) {
   return (
     <div className="grid gap-3">
@@ -2547,12 +2829,29 @@ function WalletFields(props: {
           spellCheck={false}
         />
       </Field>
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" disabled={props.walletBusy} onClick={props.onConnect}>
           {props.walletBusy ? "Connecting…" : props.wallet ? "Wallet connected" : "Connect Freighter"}
         </Button>
+        {props.wallet && (
+          <Button
+            type="button"
+            variant="outline"
+            className="gap-1.5"
+            disabled={props.faucetBusy}
+            onClick={props.onFundTestnet}
+          >
+            {props.faucetBusy ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Droplets className="size-4 text-primary" />
+            )}
+            {props.faucetBusy ? "Funding…" : "Fund Testnet wallet (Friendbot)"}
+          </Button>
+        )}
       </div>
       {props.wallet && <p className="break-all text-sm text-muted-foreground">Connected {props.wallet}</p>}
+      {props.faucetNote && <p className="text-sm text-muted-foreground">{props.faucetNote}</p>}
       {props.walletError && <p className="text-destructive">{props.walletError}</p>}
     </div>
   );

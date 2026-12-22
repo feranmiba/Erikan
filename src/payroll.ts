@@ -4,23 +4,24 @@ import {
   MemoryStore,
   StateEngine,
   addressToField,
+  auditTransferSenderChannel,
   buildRegisterWitness,
   buildTransferWitness,
   deriveKeys,
   fetchEvents,
   Grumpkin,
   proverFromArtifact,
+  StateDivergedError,
   submitDeposit,
   submitMerge,
   submitRegister,
   submitTransfer,
   type Signer,
-  type TransferEvent,
 } from "stellar-confidential-token-sdk";
 import registerCircuit from "stellar-confidential-token-sdk/circuits/register.json";
 import transferCircuit from "stellar-confidential-token-sdk/circuits/transfer.json";
 import { ensureBrowserBackend } from "./bb-loader";
-import { TESTNET } from "./deployments";
+import { AUDITOR_SECRET, TESTNET } from "./deployments";
 import { employerViewingSecret } from "./keys";
 import { assertFunded } from "./register-account";
 import { walletSigner } from "./wallet";
@@ -33,7 +34,9 @@ import {
   readStatus,
 } from "./run-contract";
 import {
+  loadHistoryLedger,
   loadVisitorRun,
+  rememberHistoryLedger,
   saveVisitorRun,
   type RunEmployee,
   type RunParty,
@@ -87,17 +90,37 @@ export async function runPayroll(
 
   try {
     let run = loadVisitorRun();
-    if (run && (!sameStaff(run, input) || run.employer.publicKey !== input.employer)) {
+    const previous = run;
+    if (run && (run.employer.publicKey !== input.employer || !samePeople(run, input))) {
       onEvent({ kind: "step", text: "The staff list or the employer wallet changed, so this is a new run." });
       run = null;
     }
     if (!run) {
-      const ledger = await client.latestLedger();
+      const latest = await client.latestLedger();
+      const carried =
+        previous?.employer.publicKey === input.employer
+          ? previous.fromLedger
+          : loadHistoryLedger(input.employer);
+      const fromLedger = carried ? Math.min(carried, latest) : latest;
       onEvent({ kind: "step", text: "Starting a new run." });
-      run = await createRun(ledger, input, addrF, onEvent);
+      run = await createRun(fromLedger, latest, input, addrF, onEvent);
     } else {
-      onEvent({ kind: "step", text: "Continuing the run already in this browser." });
+      onEvent({
+        kind: "step",
+        text: sameSettlement(run, input)
+          ? "Continuing the run already in this browser."
+          : "Continuing this period and paying only what is still owed.",
+      });
       onEvent({ kind: "step", text: `Employer account ${run.employer.publicKey}` });
+    }
+    const recovered = await recoverFromLedger(client, run);
+    if (recovered < run.fromLedger) {
+      run.fromLedger = recovered;
+      saveVisitorRun(run);
+    }
+    rememberHistoryLedger(run.employer.publicKey, run.fromLedger);
+    if (run.period !== input.period || !sameSettlement(run, input)) {
+      run = await beginSettlement(client, run, input);
     }
 
     const employerKeys = keysFor(run.employer, addrF);
@@ -105,6 +128,46 @@ export async function runPayroll(
     await registerIfNeeded(client, registerProver, run.employer, employerKeys, onEvent);
     for (const employee of run.employees) {
       await registerEmployeeIfNeeded(client, employee, onEvent);
+    }
+
+    onEvent({ kind: "step", text: "Checking who is already paid." });
+    for (const employee of run.employees) {
+      const settled = await alreadyPaid(client, run, employee);
+      if (settled && employee.transferTx !== settled.tx) {
+        employee.transferTx = settled.tx;
+        employee.paidAmount = settled.amount.toString();
+        saveVisitorRun(run);
+        onEvent({
+          kind: "line",
+          name: employee.name,
+          account: employee.publicKey,
+          state: "paid",
+          tx: settled.tx,
+        });
+      } else if (settled) {
+        onEvent({
+          kind: "line",
+          name: employee.name,
+          account: employee.publicKey,
+          state: "skipped",
+          tx: settled.tx,
+        });
+      } else {
+        const due = await amountDue(client, run, employee);
+        employee.amount = due.toString();
+        if (due === 0n) {
+          const paid = await paidOnChain(client, run, employee);
+          employee.transferTx = paid.tx;
+        }
+        saveVisitorRun(run);
+        onEvent({
+          kind: "line",
+          name: employee.name,
+          account: employee.publicKey,
+          state: due === 0n ? "skipped" : "checking",
+          tx: employee.transferTx ?? undefined,
+        });
+      }
     }
 
     onEvent({ kind: "step", text: "Opening the contract run if needed." });
@@ -115,36 +178,7 @@ export async function runPayroll(
       runId: run.contractRunId!,
     });
     const paidIds = new Set(status.paid);
-
-    onEvent({ kind: "step", text: "Checking who is already paid." });
     for (const employee of run.employees) {
-      const tx = await alreadyPaid(client, run, employee);
-      if (tx && employee.transferTx !== tx) {
-        employee.transferTx = tx;
-        saveVisitorRun(run);
-        onEvent({
-          kind: "line",
-          name: employee.name,
-          account: employee.publicKey,
-          state: "paid",
-          tx,
-        });
-      } else if (tx) {
-        onEvent({
-          kind: "line",
-          name: employee.name,
-          account: employee.publicKey,
-          state: "skipped",
-          tx,
-        });
-      } else {
-        onEvent({
-          kind: "line",
-          name: employee.name,
-          account: employee.publicKey,
-          state: "checking",
-        });
-      }
       if (employee.transferTx) {
         await markPaidIfNeeded(run, employee, paidIds, onEvent);
       }
@@ -167,16 +201,13 @@ export async function runPayroll(
       return { stopped: false };
     }
 
-    const employerEngine = new StateEngine({
-      client,
-      store: new MemoryStore(),
-      keys: employerKeys,
-      address: run.employer.publicKey,
-      fromLedger: run.fromLedger,
-    });
-
     const needed = unpaid.reduce((sum, employee) => sum + BigInt(employee.amount), 0n);
-    let employerState = await employerEngine.sync();
+    let { engine: employerEngine, state: employerState } = await syncEmployer(
+      client,
+      run,
+      employerKeys,
+      onEvent,
+    );
     if (employerState.receiving.v > 0n) {
       await submitMerge(client, signerFor(run.employer), run.employer.publicKey);
       employerState = await employerEngine.sync();
@@ -200,6 +231,7 @@ export async function runPayroll(
 
     for (const employee of unpaid) {
       const amount = BigInt(employee.amount);
+      if (amount === 0n) continue;
       onEvent({ kind: "step", text: `Paying ${employee.name}.` });
       const { v, r } = await employerEngine.spendableForProof();
       const witness = buildTransferWitness({
@@ -221,6 +253,7 @@ export async function runPayroll(
         proof,
       );
       employee.transferTx = result.hash;
+      employee.paidAmount = (BigInt(employee.paidAmount ?? "0") + amount).toString();
       saveVisitorRun(run);
       onEvent({
         kind: "line",
@@ -246,21 +279,62 @@ export async function runPayroll(
   }
 }
 
-function sameStaff(run: VisitorRun, input: PayrollInput): boolean {
-  if (run.period !== input.period || run.employees.length !== input.people.length) return false;
+function samePeople(run: VisitorRun, input: PayrollInput): boolean {
+  if (run.employees.length !== input.people.length) return false;
   return input.people.every((person, index) => {
     const employee = run.employees[index];
     return (
       employee?.name === person.name &&
       employee.work === person.work &&
-      employee.amount === person.amount &&
       employee.publicKey === person.account
     );
   });
 }
 
+function sameSettlement(run: VisitorRun, input: PayrollInput): boolean {
+  if (run.period !== input.period) return false;
+  return input.people.every((person, index) => {
+    const employee = run.employees[index];
+    return (employee?.targetAmount ?? employee?.amount) === person.amount;
+  });
+}
+
+function periodFamily(period: string): string {
+  return period.replace(/ · Accrued \d+%$/, "");
+}
+
+async function beginSettlement(
+  client: ChainClient,
+  run: VisitorRun,
+  input: PayrollInput,
+): Promise<VisitorRun> {
+  if (periodFamily(run.period) !== periodFamily(input.period)) {
+    run.settlementFromLedger = await client.latestLedger();
+  }
+  run.period = input.period;
+  run.contractId = undefined;
+  run.contractRunId = undefined;
+  run.openRunTx = undefined;
+  for (const [index, person] of input.people.entries()) {
+    const employee = run.employees[index];
+    const paid = await paidOnChain(client, run, employee);
+    const target = BigInt(person.amount);
+    const due = target > paid.amount ? target - paid.amount : 0n;
+    employee.work = person.work;
+    employee.targetAmount = person.amount;
+    employee.paidAmount = paid.amount.toString();
+    employee.amount = due.toString();
+    employee.transferTx = due === 0n ? paid.tx : null;
+    employee.markPaidTx = null;
+    employee.lineSalt = newLineSalt();
+  }
+  saveVisitorRun(run);
+  return run;
+}
+
 async function createRun(
   fromLedger: number,
+  settlementFromLedger: number,
   input: PayrollInput,
   addrF: bigint,
   onEvent: (event: PayrollEvent) => void,
@@ -285,12 +359,14 @@ async function createRun(
       pvkY: pvk.y.toString(),
       work: person.work,
       amount: person.amount,
+      targetAmount: person.amount,
+      paidAmount: "0",
       transferTx: null,
       lineSalt: newLineSalt(),
       markPaidTx: null,
     });
   }
-  const run: VisitorRun = { period: input.period, fromLedger, employer, employees };
+  const run: VisitorRun = { period: input.period, fromLedger, settlementFromLedger, employer, employees };
   saveVisitorRun(run);
   onEvent({ kind: "step", text: `Employer account ${employer.publicKey}` });
   return run;
@@ -440,16 +516,107 @@ async function markPaidIfNeeded(
   });
 }
 
-async function alreadyPaid(client: ChainClient, run: VisitorRun, employee: RunEmployee): Promise<string | null> {
-  if (employee.transferTx) return employee.transferTx;
-  const events = await fetchEvents(client, { startLedger: run.fromLedger, contractId: TESTNET.contracts.token });
-  const found = events.events.find(
-    (event): event is TransferEvent =>
-      event.type === "transfer" &&
-      event.from === run.employer.publicKey &&
-      event.to === employee.publicKey,
-  );
-  return found?.txHash ?? null;
+async function alreadyPaid(
+  client: ChainClient,
+  run: VisitorRun,
+  employee: RunEmployee,
+): Promise<{ amount: bigint; tx: string } | null> {
+  const paid = await paidOnChain(client, run, employee);
+  const target = BigInt(employee.targetAmount ?? employee.amount);
+  if (paid.amount >= target && paid.tx) return { amount: paid.amount, tx: paid.tx };
+  return null;
+}
+
+async function amountDue(client: ChainClient, run: VisitorRun, employee: RunEmployee): Promise<bigint> {
+  const paid = await paidOnChain(client, run, employee);
+  const target = BigInt(employee.targetAmount ?? employee.amount);
+  employee.paidAmount = paid.amount.toString();
+  return target > paid.amount ? target - paid.amount : 0n;
+}
+
+async function paidOnChain(
+  client: ChainClient,
+  run: VisitorRun,
+  employee: RunEmployee,
+): Promise<{ amount: bigint; tx: string | null }> {
+  const startLedger = await retainedStart(client, run.settlementFromLedger ?? run.fromLedger);
+  const events = await fetchEvents(client, { startLedger, contractId: TESTNET.contracts.token });
+  let amount = 0n;
+  let tx: string | null = employee.transferTx;
+  for (const event of events.events) {
+    if (event.type !== "transfer" || event.from !== run.employer.publicKey || event.to !== employee.publicKey) {
+      continue;
+    }
+    amount += auditTransferSenderChannel(AUDITOR_SECRET, event).amount;
+    tx = event.txHash;
+  }
+  return { amount, tx };
+}
+
+async function recoverFromLedger(client: ChainClient, run: VisitorRun): Promise<number> {
+  const floor = await retainedStart(client, 1);
+  let start = run.fromLedger;
+  const remembered = loadHistoryLedger(run.employer.publicKey);
+  if (remembered) start = Math.min(start, remembered);
+  start = Math.max(start, floor);
+  const fetched = await fetchEvents(client, { startLedger: floor, contractId: TESTNET.contracts.token });
+  let earliest = start;
+  for (const event of fetched.events) {
+    if (event.ledger >= run.fromLedger) continue;
+    if (!employerEvent(event, run.employer.publicKey)) continue;
+    earliest = Math.min(earliest, event.ledger);
+  }
+  return Math.max(floor, Math.min(start, earliest));
+}
+
+function employerEvent(
+  event: { type: string; account?: string; from?: string; to?: string },
+  employer: string,
+): boolean {
+  return event.account === employer || event.from === employer || event.to === employer;
+}
+
+async function retainedStart(client: ChainClient, wanted: number): Promise<number> {
+  const latest = await client.latestLedger();
+  let floor = Math.max(1, latest - 120960 + 2);
+  try {
+    const health = await client.server.getHealth();
+    if (health.oldestLedger) floor = health.oldestLedger + 1;
+  } catch {
+    // Keep the retention estimate if health is unavailable.
+  }
+  return Math.min(latest, Math.max(wanted, floor));
+}
+
+async function syncEmployer(
+  client: ChainClient,
+  run: VisitorRun,
+  keys: KeyPair,
+  onEvent: (event: PayrollEvent) => void,
+): Promise<{ engine: StateEngine; state: Awaited<ReturnType<StateEngine["sync"]>> }> {
+  const open = (fromLedger: number) =>
+    new StateEngine({
+      client,
+      store: new MemoryStore(),
+      keys,
+      address: run.employer.publicKey,
+      fromLedger,
+    });
+  let engine = open(run.fromLedger);
+  try {
+    return { engine, state: await engine.sync() };
+  } catch (error) {
+    if (!(error instanceof StateDivergedError)) throw error;
+    const earlier = await recoverFromLedger(client, { ...run, fromLedger: Math.max(1, run.fromLedger - 1) });
+    const rewind = earlier < run.fromLedger ? earlier : await retainedStart(client, 1);
+    if (rewind >= run.fromLedger) throw error;
+    onEvent({ kind: "step", text: "Rebuilding the employer balance from earlier chain events." });
+    run.fromLedger = rewind;
+    saveVisitorRun(run);
+    rememberHistoryLedger(run.employer.publicKey, rewind);
+    engine = open(rewind);
+    return { engine, state: await engine.sync() };
+  }
 }
 
 function hexOfBytes(bytes: Uint8Array): string {

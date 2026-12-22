@@ -31,7 +31,7 @@ export async function registerHeldAccount(
     throw new Error("This browser cannot prove the confidential register. Reload the page and try again.");
   }
   ensureBrowserBackend();
-  await assertFunded(held.publicKey);
+  await assertFunded(held.publicKey, onStep);
   const client = chainClient();
   const existing = await client.confidentialBalance(held.publicKey);
   if (existing) {
@@ -65,11 +65,30 @@ export async function readRegisteredViewingKey(account: string): Promise<Viewing
   return viewingKeyFromPoint(onChain.viewingPublicKey);
 }
 
-export async function assertFunded(publicKey: string): Promise<void> {
+export async function assertFunded(
+  publicKey: string,
+  onStep: (text: string) => void = () => {},
+): Promise<void> {
+  const server = new rpc.Server(TESTNET.rpcUrl);
   try {
-    await new rpc.Server(TESTNET.rpcUrl).getAccount(publicKey);
+    await server.getAccount(publicKey);
+    return;
   } catch {
-    throw new Error("This wallet needs a balance before it can join.");
+    // Account does not exist on Testnet yet — try funding automatically via Friendbot.
+  }
+
+  onStep("Funding this Testnet wallet via Friendbot…");
+  try {
+    const res = await fetch(`${TESTNET.friendbot}?addr=${encodeURIComponent(publicKey)}`);
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      if (!text.includes("createAccountAlreadyExist")) {
+        throw new Error("Friendbot funding failed.");
+      }
+    }
+    await server.getAccount(publicKey);
+  } catch {
+    throw new Error("This wallet needs a Testnet XLM balance before it can join. Click “Fund Testnet wallet (Friendbot)” and try again.");
   }
 }
 
