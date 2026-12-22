@@ -269,11 +269,10 @@ function homePage(): HTMLElement {
     period: book.period,
     people,
     job: nextJob(people),
-    chainRun,
+    chainRun: loadVisitorRun() ? chainRun : null,
     renderLedger: ledger,
-    renderFacts: homeFacts,
+    renderFacts: deskFacts,
     tickPhrase,
-    clerkMark,
   });
 }
 
@@ -309,20 +308,6 @@ function nextJob(people: Person[]): { href: string; label: string; text: string 
     label: "Open Activity",
     text: "Every line in this book is paid. Open Activity to inspect the transfers.",
   };
-}
-
-function homeFacts(people: Person[]): HTMLElement {
-  if (people.length === 0 && chainRun) {
-    const facts = el("dl", "facts");
-    const paid = chainRun.employees.filter((employee) => employee.transferTx).length;
-    facts.append(
-      fact("People", String(chainRun.employees.length)),
-      fact("Joined", String(chainRun.employees.filter((employee) => employee.account).length)),
-      fact("Paid", String(paid)),
-    );
-    return facts;
-  }
-  return deskFacts(people);
 }
 
 function deskFacts(people: Person[]): HTMLElement {

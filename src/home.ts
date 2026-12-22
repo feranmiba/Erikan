@@ -29,7 +29,6 @@ export type HomePageProps = {
   renderLedger: (people: Person[], editable: boolean) => HTMLElement;
   renderFacts: (people: Person[]) => HTMLElement;
   tickPhrase: (words: string) => HTMLElement;
-  clerkMark: () => SVGSVGElement;
 };
 
 export function buildHomePage(props: HomePageProps): HTMLElement {
@@ -73,17 +72,14 @@ function heroSection(props: HomePageProps): HTMLElement {
   secondary.textContent = "How a run works";
   actions.append(primary, secondary);
 
-  const deskMeta = el("div", "home-desk-meta");
-  const periodLine = el("p", "home-period-caption");
-  periodLine.textContent =
-    props.people.length > 0
-      ? props.period
-      : props.chainRun
-        ? `${props.chainRun.period} on testnet`
-        : props.period;
-  deskMeta.append(periodLine, props.renderFacts(props.people));
-
-  copy.append(heading, lede, actions, deskMeta);
+  copy.append(heading, lede, actions);
+  if (props.people.length > 0) {
+    const deskMeta = el("div", "home-desk-meta");
+    const periodLine = el("p", "home-period-caption");
+    periodLine.textContent = props.period;
+    deskMeta.append(periodLine, props.renderFacts(props.people));
+    copy.append(deskMeta);
+  }
 
   const ledgerPanel = el("section", "surface home-ledger-panel");
   ledgerPanel.setAttribute("aria-labelledby", "desk-heading");
@@ -99,129 +95,20 @@ function heroSection(props: HomePageProps): HTMLElement {
     panelCaption.textContent = "Saved in this browser.";
     panelHead.append(panelTitle, panelCaption);
     ledgerPanel.append(panelHead, props.renderLedger(props.people, false));
-  } else if (props.chainRun && props.chainRun.employees.length > 0) {
-    panelTitle.textContent = `${props.chainRun.period} on Stellar testnet`;
-    const paidCount = props.chainRun.employees.filter((emp) => emp.transferTx).length;
-    panelCaption.textContent = `Paid ${paidCount} of ${props.chainRun.employees.length}. Amounts stay unpublished.`;
-    panelHead.append(panelTitle, panelCaption);
-    ledgerPanel.append(panelHead, specimenLedger(props.chainRun, props.clerkMark), chainProof(props.chainRun));
-
-    const panelFoot = el("div", "home-panel-foot");
-    const startLink = document.createElement("a");
-    startLink.href = "#/book";
-    startLink.textContent = "Start your own staff list";
-    const activityLink = document.createElement("a");
-    activityLink.href = "#/activity";
-    activityLink.textContent = "Inspect run activity";
-    panelFoot.append(startLink, activityLink);
-    ledgerPanel.append(panelFoot);
   } else {
-    panelTitle.textContent = `Staff list for ${props.period}`;
-    panelCaption.textContent = "The book is empty.";
+    panelTitle.textContent = "This browser’s book is empty";
+    panelCaption.textContent =
+      "No staff list is saved here yet. Write each person’s name, work, and amount on Book. Send an invite so they can create their own keys. Then run payroll from this browser.";
+    const start = document.createElement("a");
+    start.className = "button primary";
+    start.href = "#/book";
+    start.textContent = "Add the first person";
     panelHead.append(panelTitle, panelCaption);
-    ledgerPanel.append(panelHead, props.renderLedger(props.people, false));
+    ledgerPanel.append(panelHead, start);
   }
 
   section.append(copy, ledgerPanel);
   return section;
-}
-
-function specimenLedger(run: HomeChainRun, clerkMark: () => SVGSVGElement): HTMLElement {
-  const wrap = el("div", "ledger");
-  const head = el("div", "ledger-head specimen-head");
-  for (const label of ["Name", "Work", "Account", "Payment"]) {
-    const cell = el("span");
-    cell.textContent = label;
-    head.append(cell);
-  }
-  wrap.append(head);
-
-  for (const employee of run.employees) {
-    const row = el("article", "specimen");
-
-    const name = el("p", "name");
-    const nameLabel = el("span");
-    nameLabel.dataset.label = "Name";
-    nameLabel.textContent = "Name";
-    const nameText = el("span");
-    nameText.textContent = employee.name;
-    name.append(nameLabel, nameText);
-
-    const work = el("p", "work");
-    const workLabel = el("span");
-    workLabel.dataset.label = "Work";
-    workLabel.textContent = "Work";
-    const workText = el("span");
-    workText.textContent = employee.work;
-    work.append(workLabel, workText);
-
-    const account = el("p", "account");
-    const accountLabel = el("span");
-    accountLabel.dataset.label = "Account";
-    accountLabel.textContent = "Account";
-    const accountLink = document.createElement("a");
-    accountLink.href = `https://stellar.expert/explorer/testnet/account/${employee.account}`;
-    accountLink.target = "_blank";
-    accountLink.rel = "noreferrer";
-    accountLink.textContent = employee.account;
-    account.append(accountLabel, accountLink);
-
-    const status = el("p", employee.transferTx ? "status status-paid" : "status");
-    const statusLabel = el("span");
-    statusLabel.dataset.label = "Payment";
-    statusLabel.textContent = "Payment";
-    if (employee.transferTx) {
-      const txLink = document.createElement("a");
-      txLink.href = `https://stellar.expert/explorer/testnet/tx/${employee.transferTx}`;
-      txLink.target = "_blank";
-      txLink.rel = "noreferrer";
-      txLink.textContent = "Paid";
-      status.append(statusLabel, clerkMark(), txLink);
-    } else {
-      const statusText = el("span");
-      statusText.textContent = "Not paid";
-      status.append(statusLabel, statusText);
-    }
-
-    row.append(name, work, account, status);
-    wrap.append(row);
-  }
-
-  return wrap;
-}
-
-function chainProof(run: HomeChainRun): HTMLElement {
-  const proof = el("div", "home-chain-proof");
-  const employer = el("p", "quiet");
-  const employerLink = document.createElement("a");
-  employerLink.href = `https://stellar.expert/explorer/testnet/account/${run.employer}`;
-  employerLink.target = "_blank";
-  employerLink.rel = "noreferrer";
-  employerLink.textContent = run.employer;
-  employer.append(document.createTextNode("Employer "), employerLink);
-  proof.append(employer);
-
-  if (run.contractId) {
-    const contract = el("p", "quiet");
-    const contractLink = document.createElement("a");
-    contractLink.href = `https://lab.stellar.org/r/testnet/contract/${run.contractId}`;
-    contractLink.target = "_blank";
-    contractLink.rel = "noreferrer";
-    contractLink.textContent = run.contractId;
-    contract.append(document.createTextNode("Contract "), contractLink);
-    proof.append(contract);
-  }
-  if (run.openRunTx) {
-    const opened = el("p", "quiet");
-    const openLink = document.createElement("a");
-    openLink.href = `https://stellar.expert/explorer/testnet/tx/${run.openRunTx}`;
-    openLink.target = "_blank";
-    openLink.rel = "noreferrer";
-    openLink.textContent = run.openRunTx;
-    opened.append(document.createTextNode("Open run "), openLink);
-    proof.append(opened);
-  }
-  return proof;
 }
 
 function workflowSection(): HTMLElement {

@@ -680,6 +680,10 @@ button.is-busy:disabled:hover {
   min-width: 0;
 }
 
+.home-ledger-panel > .button {
+  justify-self: start;
+}
+
 .home-ledger-panel .ledger-head {
   position: absolute;
   width: 1px;
