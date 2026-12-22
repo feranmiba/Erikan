@@ -1,8 +1,8 @@
-# Paybook
+# EriKan
 
-A testnet pay book for Stellar. An employer writes a staff list. Each person joins with their own keys. A run that stops can continue, and a line already paid is skipped.
+A testnet pay book for Stellar. An employer writes a staff list. Each person joins with their own keys. A run that stops can continue, and a line already paid is skipped. EriKan is the name for that rule: each line is paid once.
 
-Built for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit). Testnet prototype. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this project does not claim that salaries are private on-chain. See [Privacy on Stellar](https://developers.stellar.org/docs/build/apps/privacy).
+Source: [github.com/feranmiba/Erikan](https://github.com/feranmiba/Erikan). Built for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit). Testnet prototype. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this project does not claim that salaries are private on-chain. See [Privacy on Stellar](https://developers.stellar.org/docs/build/apps/privacy).
 
 ## Who it is for
 
@@ -25,13 +25,13 @@ This repo includes the public December 2026 testnet run. The demo salaries are f
 
 - `public/run.json` has the employer account, staff accounts, fictional amounts, transfer hashes, and the contract marks.
 - `public/views.json` has the auditor lines and payslips opened from those transfers.
-- `deployments/paybook.json` has the Paybook run contract id.
+- `deployments/paybook.json` has the EriKan run contract id.
 
 After `npm install` and `npm run dev`, open Auditor and Payslip. You do not need the pay scripts to read that demo. Secrets stay in `.pay-run/`, which is not part of the repo.
 
 To pay a new period yourself, follow the steps below.
 
-## Paybook contract
+## EriKan contract
 
 This repo has its own Soroban contract in `contracts/pay-run`. It records a pay run. It does not move tokens.
 
@@ -41,7 +41,7 @@ This repo has its own Soroban contract in `contracts/pay-run`. It records a pay 
 
 The contract never stores a plain salary. It also cannot see whether a confidential transfer happened. The pay script checks the transfer event on chain, then calls `mark_paid`. A mark is a record of that check.
 
-The confidential transfers still use the shared testnet token contracts from the OpenZeppelin demo. Paybook does not rewrite that token.
+The confidential transfers still use the shared testnet token contracts from the OpenZeppelin demo. EriKan does not rewrite that token.
 
 ```bash
 cargo test
@@ -97,7 +97,7 @@ Accounts, line salts, and secrets are written to `.pay-run/` and are not part of
 - Name a period and add people to the book with an amount.
 - Each person creates their own keys. The staff list keeps the public account only.
 - The pay script reads that staff list, pays unpaid lines, and skips anyone already paid.
-- The Paybook contract records hashed line IDs and paid status for the run.
+- The EriKan contract records hashed line IDs and paid status for the run.
 - The auditor view opens the amounts. Each employee’s key opens only that employee’s payment.
 
 ```bash
@@ -109,7 +109,7 @@ Then open Auditor and Payslip in the book. That rewrites `public/views.json` fro
 ## Limits
 
 - This is a testnet prototype.
-- On-chain proofs from the confidential-token library are not yet zero-knowledge, so Paybook does not claim that salaries are private on-chain.
+- On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.
 - The run contract cannot see a confidential transfer. It only stores the employer’s mark after the script has checked the chain.
 - Demo salaries in `public/run.json` are fictional.
 - The browser does not submit the Stellar transactions itself. The pay script does.

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#E4EDF2"/>
   <rect x="72" y="72" width="1056" height="486" fill="#F4F8FA"/>
-  <text x="120" y="210" fill="#0E1C24" font-family="Georgia, serif" font-size="84">Paybook</text>
+  <text x="120" y="210" fill="#0E1C24" font-family="Georgia, serif" font-size="84">EriKan</text>
   <text x="120" y="290" fill="#2F4654" font-family="Gill Sans, sans-serif" font-size="32">A pay clerk’s book. A line is paid once.</text>
   <path d="M122 318c48-18 86 22 132-8 28-18 62 16 118-6" fill="none" stroke="#0A5C6E" stroke-width="6" stroke-linecap="round"/>
   <text x="120" y="420" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Amina Yusuf</text>

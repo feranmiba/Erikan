@@ -12,7 +12,7 @@
  * employer. Secrets stay in .pay-run/.
  *
  * After a transfer is on chain, the script marks that line paid on the
- * Paybook run contract. The contract cannot see the confidential transfer.
+ * EriKan run contract. The contract cannot see the confidential transfer.
  * The script checks the transfer event first.
  *
  * Usage, from the paybook root, after the confidential-token demo is installed

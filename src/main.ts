@@ -138,21 +138,21 @@ function render(): void {
 }
 
 function titleFor(current: Route): string {
-  if (current === "home") return "Home, Paybook";
-  if (current === "join") return "Join, Paybook";
-  if (current === "run") return "This run, Paybook";
-  if (current === "auditor") return "Auditor, Paybook";
-  if (current === "payslip") return "Payslip, Paybook";
-  if (current === "activity") return "Activity, Paybook";
-  if (current === "settings") return "Settings, Paybook";
+  if (current === "home") return "Home, EriKan";
+  if (current === "join") return "Join, EriKan";
+  if (current === "run") return "This run, EriKan";
+  if (current === "auditor") return "Auditor, EriKan";
+  if (current === "payslip") return "Payslip, EriKan";
+  if (current === "activity") return "Activity, EriKan";
+  if (current === "settings") return "Settings, EriKan";
   if (current === "person") {
     const person = markedPeople().find((item) => item.id === personId);
-    return person ? `${person.name}, Paybook` : "Not in the book, Paybook";
+    return person ? `${person.name}, EriKan` : "Not in the book, EriKan";
   }
-  if (current === "how") return "How a run works, Paybook";
-  if (current === "limits") return "Limits, Paybook";
-  if (current === "missing") return "Not in Paybook, Paybook";
-  return "The book, Paybook";
+  if (current === "how") return "How a run works, EriKan";
+  if (current === "limits") return "Limits, EriKan";
+  if (current === "missing") return "Not in EriKan, EriKan";
+  return "The book, EriKan";
 }
 
 function publicFile(name: string): string {
@@ -201,7 +201,7 @@ function masthead(): HTMLElement {
   const header = el("header", "mast");
   const home = el("a", "word") as HTMLAnchorElement;
   home.href = "#/";
-  home.textContent = "Paybook";
+  home.textContent = "EriKan";
   const nav = el("nav", "nav");
   nav.setAttribute("aria-label", "Pages");
   nav.append(
@@ -376,7 +376,7 @@ function limitsPage(): HTMLElement {
   heading.textContent = "Limits of this testnet prototype";
   const lede = el("p", "lede");
   lede.textContent =
-    "Paybook runs on Stellar testnet. These are the limits a judge or an employer should see before trusting a salary to it.";
+    "EriKan runs on Stellar testnet. These are the limits a judge or an employer should see before trusting a salary to it.";
   intro.append(heading, lede);
 
   const panel = el("section", "surface");
@@ -760,7 +760,7 @@ function runPage(): HTMLElement {
       return;
     }
     staffError = "";
-    downloadJson("paybook-staff.json", {
+    downloadJson("erikan-staff.json", {
       period: book.period,
       people: ready.people,
     });
@@ -1117,7 +1117,7 @@ function paymentList(payments: PaymentView[], withLinks: boolean): HTMLElement {
 function missingPage(): HTMLElement {
   const block = el("section", "missing");
   const heading = el("h1");
-  heading.textContent = "This page is not in Paybook";
+  heading.textContent = "This page is not in EriKan";
   const lede = el("p", "lede");
   lede.textContent =
     "The address does not match Home, Book, Join, Run, Auditor, Payslip, Activity, Settings, How a run works, or Limits.";
@@ -1252,11 +1252,11 @@ function footer(): HTMLElement {
 
   const brandCol = el("div", "foot-brand");
   const word = el("p", "foot-word");
-  word.textContent = "Paybook";
+  word.textContent = "EriKan";
   const text = el("p", "foot-note");
   text.append(
     document.createTextNode(
-      "Paybook is a testnet prototype for Stellar Hacks: Full Orbit. On-chain proofs from the confidential-token library are not yet zero-knowledge. ",
+      "EriKan is a testnet prototype for Stellar Hacks: Full Orbit. On-chain proofs from the confidential-token library are not yet zero-knowledge. ",
     ),
   );
   const link = document.createElement("a");

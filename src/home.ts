@@ -76,7 +76,7 @@ function heroSection(props: HomePageProps): HTMLElement {
   lede.textContent =
     props.people.length > 0
       ? props.job.text
-      : "Paybook is a Stellar testnet pay book. Write the staff list in your browser, let each person generate their own keys, and resume a stopped run without sending a duplicate transfer.";
+      : "EriKan is a Stellar testnet pay book. Write the staff list in your browser, let each person generate their own keys, and resume a stopped run without sending a duplicate transfer.";
 
   const actions = el("div", "actions home-actions");
   const primary = document.createElement("a");
@@ -286,7 +286,7 @@ function visibilityShowcaseSection(props: HomePageProps): HTMLElement {
   heading.textContent = "One on-chain run, two different views";
   const body = el("p", "home-section-intro");
   body.textContent =
-    "Switch between the auditor view and each employee’s payslip to see what each key opens in this testnet run. On-chain proofs from the confidential-token library are not yet zero-knowledge, so Paybook does not claim that salaries are private on-chain.";
+    "Switch between the auditor view and each employee’s payslip to see what each key opens in this testnet run. On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.";
 
   const links = el("div", "actions home-inline-actions");
   const audLink = document.createElement("a");
@@ -428,7 +428,7 @@ function guaranteesSection(): HTMLElement {
     },
     {
       title: "Secret keys never enter the employer’s staff list",
-      body: "Each person generates their own Stellar secret and BN254 scalar on Join and downloads their key file. The exported paybook-staff.json contains public G addresses only.",
+      body: "Each person generates their own Stellar secret and BN254 scalar on Join and downloads their key file. The exported erikan-staff.json contains public G addresses only.",
     },
     {
       title: "Role-separated reading of the same ledger",
@@ -462,7 +462,7 @@ function scenariosSection(): HTMLElement {
 
   const header = el("div", "home-section-head");
   const heading = el("h2");
-  heading.textContent = "Practical ways to try Paybook";
+  heading.textContent = "Practical ways to try EriKan";
   const intro = el("p", "home-section-intro");
   intro.textContent =
     "Everything below works today on Stellar testnet using the browser book and the two scripts in this repository.";
@@ -529,7 +529,7 @@ function limitsSection(): HTMLElement {
   heading.textContent = "Honest limits of this testnet prototype";
   const intro = el("p", "home-section-intro");
   intro.textContent =
-    "Paybook was built for Stellar Hacks: Full Orbit. Before trusting any salary workflow to it, know what is not built yet.";
+    "EriKan was built for Stellar Hacks: Full Orbit. Before trusting any salary workflow to it, know what is not built yet.";
   header.append(heading, intro);
 
   const list = el("ul", "home-limits-list");
@@ -537,7 +537,7 @@ function limitsSection(): HTMLElement {
 
   const points = [
     "The browser prepares the staff list and keys, while scripts/pay-run.ts submits the Stellar testnet transactions.",
-    "On-chain proofs from the confidential-token library are not yet zero-knowledge, so Paybook does not claim on-chain salary privacy.",
+    "On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim on-chain salary privacy.",
     "Accounts register under the published demo auditor key (auditor 0 on the shared testnet token), not a private employer auditor key.",
   ];
 

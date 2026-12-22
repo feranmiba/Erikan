@@ -1,6 +1,6 @@
 #![no_std]
 
-//! Paybook run record.
+//! EriKan run record.
 //!
 //! The contract stores hashed line IDs, paid status, and amount commitments.
 //! It does not store plain salaries, and it cannot see whether a confidential

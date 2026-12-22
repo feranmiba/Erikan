@@ -1,5 +1,5 @@
 /**
- * Call the Paybook run contract.
+ * Call the EriKan run contract.
  *
  * The contract stores hashed line IDs, paid flags, and amount commitments.
  * It cannot see whether a confidential transfer happened. The pay script
@@ -39,7 +39,7 @@ export type ContractStatus = {
 
 export function loadPaybookDeployment(path: string): PaybookDeployment {
   if (!existsSync(path)) {
-    throw new Error(`Missing ${path}. Deploy the Paybook contract and save its id there.`);
+    throw new Error(`Missing ${path}. Deploy the EriKan contract and save its id there.`);
   }
   const parsed = JSON.parse(readFileSync(path, "utf8")) as PaybookDeployment;
   if (!parsed?.contractId || !/^C[A-Z2-7]{55}$/.test(parsed.contractId)) {
