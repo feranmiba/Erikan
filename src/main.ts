@@ -761,17 +761,40 @@ function runPage(): HTMLElement {
   heading.textContent = "This run";
   const lede = el("p", "lede");
   lede.textContent =
-    book.people.length === 0 && chainRun
-      ? `This browser book is empty. The ${chainRun.period} testnet run below is the public record, with accounts and hashes you can open.`
+    book.people.length === 0
+      ? "This page prepares a pay run from the staff list in this browser."
       : `${book.period} pays lines that have an amount and an account, and that are not yet marked paid. Starting the script again skips anyone already paid.`;
+  intro.append(heading, lede);
+
+  const panel = el("section", "surface");
+  if (book.people.length === 0) {
+    const empty = el("p", "empty");
+    empty.textContent = "The book has no one in it yet. Add people on Book, then return here to download the staff list.";
+    const actions = el("div", "actions");
+    const bookLink = document.createElement("a");
+    bookLink.className = "button primary";
+    bookLink.href = "#/book";
+    bookLink.textContent = "Open the book";
+    actions.append(bookLink);
+    if (chainRun) {
+      const activityLink = document.createElement("a");
+      activityLink.className = "button";
+      activityLink.href = "#/activity";
+      activityLink.textContent = "Inspect run activity";
+      actions.append(activityLink);
+    }
+    panel.append(empty, actions);
+    layout.append(intro, panel);
+    return layout;
+  }
+
   const note = el("div", "note");
   const noteText = el("p");
   noteText.textContent =
     "Download the staff list and save it as .pay-run/staff.json. Put each person’s key file in .pay-run/keys/. The staff list has public accounts only. Then run the pay script. A stopped run continues from the same files.";
   note.append(noteText);
-  intro.append(heading, lede, note);
+  intro.append(note);
 
-  const panel = el("section", "surface");
   const actions = el("div", "actions");
   const downloadStaff = document.createElement("button");
   downloadStaff.type = "button";
@@ -818,11 +841,11 @@ function runPage(): HTMLElement {
   if (chainRun) {
     const chainNote = el("p", "quiet");
     const paid = chainRun.employees.filter((employee) => employee.transferTx).length;
-    chainNote.textContent = `The latest testnet run paid ${paid} of ${chainRun.employees.length} people. Names and amounts are the demo staff list. Each account, transfer, and contract mark can be opened on Stellar testnet.`;
-    panel.append(chainNote, chainRunRecord(chainRun));
+    chainNote.textContent = `The latest testnet run paid ${paid} of ${chainRun.employees.length} people. Open Activity to inspect the transfers.`;
+    panel.append(chainNote);
   }
 
-  if (book.people.length > 0) panel.append(ledger(markedPeople(), false));
+  panel.append(ledger(markedPeople(), false));
   layout.append(intro, panel);
   return layout;
 }
