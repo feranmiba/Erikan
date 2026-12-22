@@ -39,8 +39,6 @@ export function buildHomePage(props: HomePageProps): HTMLElement {
     workflowSection(),
     visibilityShowcaseSection(props),
     guaranteesSection(),
-    scenariosSection(),
-    limitsSection(),
     closingCtaSection(props),
   );
   return root;
@@ -61,7 +59,7 @@ function heroSection(props: HomePageProps): HTMLElement {
   lede.textContent =
     props.people.length > 0
       ? props.job.text
-      : "EriKan is a Stellar testnet pay book. Write the staff list in your browser, let each person generate their own keys, and resume a stopped run without sending a duplicate transfer.";
+      : "A testnet pay book. Each person keeps their own keys. A stopped run skips anyone already paid.";
 
   const actions = el("div", "actions home-actions");
   const primary = document.createElement("a");
@@ -72,17 +70,17 @@ function heroSection(props: HomePageProps): HTMLElement {
   const secondary = document.createElement("a");
   secondary.className = "button";
   secondary.href = "#/how";
-  secondary.textContent = "Read how a run works";
+  secondary.textContent = "How a run works";
   actions.append(primary, secondary);
 
   const deskMeta = el("div", "home-desk-meta");
   const periodLine = el("p", "home-period-caption");
   periodLine.textContent =
     props.people.length > 0
-      ? `Active period in this browser: ${props.period}`
+      ? props.period
       : props.chainRun
-        ? `Verified testnet run: ${props.chainRun.period}`
-        : `Current period: ${props.period}`;
+        ? `${props.chainRun.period} on testnet`
+        : props.period;
   deskMeta.append(periodLine, props.renderFacts(props.people));
 
   copy.append(heading, lede, actions, deskMeta);
@@ -98,13 +96,13 @@ function heroSection(props: HomePageProps): HTMLElement {
 
   if (props.people.length > 0) {
     panelTitle.textContent = `Staff list for ${props.period}`;
-    panelCaption.textContent = "Saved in this browser. Select any name to inspect their record.";
+    panelCaption.textContent = "Saved in this browser.";
     panelHead.append(panelTitle, panelCaption);
     ledgerPanel.append(panelHead, props.renderLedger(props.people, false));
   } else if (props.chainRun && props.chainRun.employees.length > 0) {
     panelTitle.textContent = `${props.chainRun.period} on Stellar testnet`;
     const paidCount = props.chainRun.employees.filter((emp) => emp.transferTx).length;
-    panelCaption.textContent = `Paid ${paidCount} of ${props.chainRun.employees.length} people. Names are the demo staff list. Amounts are not published on this site. Each account and Paid link opens on testnet.`;
+    panelCaption.textContent = `Paid ${paidCount} of ${props.chainRun.employees.length}. Amounts stay unpublished.`;
     panelHead.append(panelTitle, panelCaption);
     ledgerPanel.append(panelHead, specimenLedger(props.chainRun, props.clerkMark), chainProof(props.chainRun));
 
@@ -119,7 +117,7 @@ function heroSection(props: HomePageProps): HTMLElement {
     ledgerPanel.append(panelFoot);
   } else {
     panelTitle.textContent = `Staff list for ${props.period}`;
-    panelCaption.textContent = "The book is empty. Add your first line to begin.";
+    panelCaption.textContent = "The book is empty.";
     panelHead.append(panelTitle, panelCaption);
     ledgerPanel.append(panelHead, props.renderLedger(props.people, false));
   }
@@ -231,11 +229,8 @@ function workflowSection(): HTMLElement {
 
   const header = el("div", "home-section-head");
   const heading = el("h2");
-  heading.textContent = "How a pay run moves from browser to testnet";
-  const intro = el("p", "home-section-intro");
-  intro.textContent =
-    "Four plain steps keep the employer’s list, each person’s secret keys, and the testnet transfers cleanly separated.";
-  header.append(heading, intro);
+  heading.textContent = "How a run works";
+  header.append(heading);
 
   const steps: Array<{
     step: string;
@@ -247,28 +242,28 @@ function workflowSection(): HTMLElement {
     {
       step: "1",
       title: "Write the staff list",
-      body: "Name the pay period and enter each person’s name, work, and whole amount. The list is stored only in your browser.",
+      body: "Name the period, then add each person’s work and amount.",
       href: "#/book",
       linkLabel: "Open Book",
     },
     {
       step: "2",
       title: "Each person creates their own keys",
-      body: "Copy an invite link from Book. Each person opens it on their own computer, creates their keys, and sends the join record back. The book keeps the public account.",
+      body: "Send an invite. They create keys on their computer and send a join record back.",
       href: "#/book",
       linkLabel: "Open Book",
     },
     {
       step: "3",
       title: "Run payroll",
-      body: "On Run, press Run payroll. This browser funds, registers, and pays unpaid lines on Stellar testnet. If it stops partway, press it again to skip anyone already paid.",
+      body: "Press Run payroll. A second press skips anyone already paid.",
       href: "#/run",
       linkLabel: "Open Run",
     },
     {
       step: "4",
       title: "Read the payments two ways",
-      body: "After the run, Auditor opens every amount in this browser. Payslip opens only one person’s amount with their own key. Those amounts are not published on the site.",
+      body: "Auditor opens every amount. A payslip opens only one.",
       href: "#/auditor",
       linkLabel: "Open Auditor",
     },
@@ -307,10 +302,10 @@ function visibilityShowcaseSection(props: HomePageProps): HTMLElement {
 
   const left = el("div", "home-showcase-copy");
   const heading = el("h2");
-  heading.textContent = "One on-chain run, two different views";
+  heading.textContent = "Two views of the same run";
   const body = el("p", "home-section-intro");
   body.textContent =
-    "The auditor key opens every amount. An employee’s key opens only that employee’s amount. This site does not publish those amounts. On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.";
+    "Auditor opens every amount. An employee’s key opens only theirs. Amounts stay off this site. On-chain proofs are not yet zero-knowledge.";
 
   const links = el("div", "actions home-inline-actions");
   const audLink = document.createElement("a");
@@ -326,13 +321,9 @@ function visibilityShowcaseSection(props: HomePageProps): HTMLElement {
   left.append(heading, body, links);
 
   const panel = el("div", "surface home-showcase-panel");
-  const auditorNote = el("p");
-  auditorNote.textContent =
-    "Auditor uses the published demo auditor key. The opened amounts stay off this site.";
-  const payslipNote = el("p");
-  payslipNote.textContent =
-    "Payslip uses one person’s key file. One employee’s key does not open another employee’s amount.";
-  panel.append(auditorNote, payslipNote);
+  const note = el("p", "quiet");
+  note.textContent = "One person’s key does not open another person’s amount.";
+  panel.append(note);
 
   if (props.chainRun) {
     const list = el("div", "ledger");
@@ -363,28 +354,25 @@ function guaranteesSection(): HTMLElement {
 
   const lead = el("div", "home-split-lead");
   const heading = el("h2");
-  heading.textContent = "Why employers use a book instead of a one-off transfer script";
-  const text = el("p", "home-section-intro");
-  text.textContent =
-    "Paying a team across multiple accounts fails in predictable ways: a script crashes mid-run, someone’s secret key ends up in a shared spreadsheet, or nobody can verify who was already paid.";
-  lead.append(heading, text);
+  heading.textContent = "What the book keeps straight";
+  lead.append(heading);
 
   const items: Array<{ title: string; body: string }> = [
     {
-      title: "A stopped run continues without paying anyone twice",
-      body: "Before sending a transfer, the run reads on-chain transfer events from the run’s starting ledger. If a payment already settled, that employee is skipped automatically.",
+      title: "A stopped run does not pay twice",
+      body: "If a transfer already settled, that line is skipped.",
     },
     {
-      title: "Secret keys never enter the employer’s staff list",
-      body: "Each person creates their own Stellar secret and BN254 scalar on their own computer. The book keeps the public account. The join record does not include the secret.",
+      title: "Keys stay with each person",
+      body: "The book keeps the public account. The join record has no secret.",
     },
     {
-      title: "Role-separated reading of the same ledger",
-      body: "The auditor view opens every payment in the run. Each employee’s key opens only that employee’s amount. This site does not publish those amounts.",
+      title: "Each role reads its own view",
+      body: "Auditor opens every amount. A payslip opens one.",
     },
     {
       title: "Every payment links to the chain",
-      body: "Activity, Auditor, Payslip, and individual person records link directly to each transfer hash on Stellar Expert testnet so any line can be checked independently.",
+      body: "Each paid line opens its transfer on Stellar testnet.",
     },
   ];
 
@@ -405,113 +393,6 @@ function guaranteesSection(): HTMLElement {
   return section;
 }
 
-function scenariosSection(): HTMLElement {
-  const section = el("section", "home-section");
-
-  const header = el("div", "home-section-head");
-  const heading = el("h2");
-  heading.textContent = "Practical ways to try EriKan";
-  const intro = el("p", "home-section-intro");
-  intro.textContent =
-    "The pay run works on Stellar testnet from the Run page. Auditor and Payslip open the amounts from that same browser after the run.";
-  header.append(heading, intro);
-
-  const cases: Array<{
-    title: string;
-    body: string;
-    detail: string;
-    href: string;
-    action: string;
-  }> = [
-    {
-      title: "Run a full period for a small team",
-      body: "Add staff with their role and whole amount on Book, send each person an invite link, then press Run payroll.",
-      detail: "Ideal for testing an end-to-end monthly payroll cycle with multiple recipients.",
-      href: "#/book",
-      action: "Start on Book",
-    },
-    {
-      title: "Press Run payroll a second time",
-      body: "After a finished run, press Run payroll again. Anyone already paid is skipped, and Activity still shows one transfer for each person.",
-      detail: "The second press checks the chain and the contract marks before it would send anything.",
-      href: "#/activity",
-      action: "View Activity",
-    },
-    {
-      title: "Verify auditor and employee visibility",
-      body: "After a pay run, open Auditor to read every line, then open Payslip with one person’s key. That key cannot open another employee’s transfer amount.",
-      detail: "The opened amounts stay in this browser. They are not published on the site.",
-      href: "#/payslip",
-      action: "Inspect Payslip",
-    },
-  ];
-
-  const grid = el("ul", "home-scenarios");
-  grid.setAttribute("role", "list");
-
-  for (const item of cases) {
-    const li = el("li", "home-scenario surface");
-    const title = el("h3");
-    title.textContent = item.title;
-    const body = el("p");
-    body.textContent = item.body;
-    const detail = el("p", "quiet home-scenario-detail");
-    detail.textContent = item.detail;
-    const link = document.createElement("a");
-    link.className = "home-step-link";
-    link.href = item.href;
-    link.textContent = item.action;
-    li.append(title, body, detail, link);
-    grid.append(li);
-  }
-
-  section.append(header, grid);
-  return section;
-}
-
-function limitsSection(): HTMLElement {
-  const section = el("section", "home-section home-limits-band");
-
-  const header = el("div", "home-limits-head");
-  const heading = el("h2");
-  heading.textContent = "Honest limits of this testnet prototype";
-  const intro = el("p", "home-section-intro");
-  intro.textContent =
-    "EriKan was built for Stellar Hacks: Full Orbit. Before trusting any salary workflow to it, know what is not built yet.";
-  header.append(heading, intro);
-
-  const list = el("ul", "home-limits-list");
-  list.setAttribute("role", "list");
-
-  const points = [
-    "Run payroll creates a Friendbot-funded testnet employer in the browser that holds the book. It does not spend a Freighter wallet.",
-    "On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim on-chain salary privacy.",
-    "Accounts register under the published demo auditor key (auditor 0 on the shared testnet token), not a private employer auditor key.",
-    "Staff names in the December run are demo values. The amounts are not published on this site. The accounts, transfers, and contract marks are on Stellar testnet.",
-  ];
-
-  for (const point of points) {
-    const li = el("li");
-    li.textContent = point;
-    list.append(li);
-  }
-
-  const foot = el("div", "actions home-inline-actions");
-  const limitsLink = document.createElement("a");
-  limitsLink.href = "#/limits";
-  limitsLink.textContent = "Read the full Limits page";
-
-  const privacyLink = document.createElement("a");
-  privacyLink.href = "https://developers.stellar.org/docs/build/apps/privacy";
-  privacyLink.target = "_blank";
-  privacyLink.rel = "noreferrer";
-  privacyLink.textContent = "Read Privacy on Stellar";
-
-  foot.append(limitsLink, privacyLink);
-  section.append(header, list, foot);
-  return section;
-}
-
 function closingCtaSection(props: HomePageProps): HTMLElement {
   const section = el("section", "home-cta");
 
@@ -523,7 +404,7 @@ function closingCtaSection(props: HomePageProps): HTMLElement {
   text.textContent =
     props.people.length > 0
       ? props.job.text
-      : "Write your first staff line, send each person an invite, then press Run payroll.";
+      : "Write the first line, send the invites, then press Run payroll.";
   copy.append(heading, text);
 
   const actions = el("div", "actions home-cta-actions");
@@ -535,7 +416,7 @@ function closingCtaSection(props: HomePageProps): HTMLElement {
   const secondary = document.createElement("a");
   secondary.className = "button home-cta-secondary";
   secondary.href = "#/settings";
-  secondary.textContent = "Manage period and browser data";
+  secondary.textContent = "Settings";
 
   actions.append(primary, secondary);
   section.append(copy, actions);

@@ -217,6 +217,12 @@ h1 {
   overflow: visible;
 }
 
+.tick svg path,
+.mark path {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+
 .note {
   margin-top: var(--space-6);
   max-width: var(--measure);
@@ -310,19 +316,6 @@ textarea {
   font-size: 1rem;
 }
 
-.run-feed {
-  margin: var(--space-2) 0 var(--space-4);
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: var(--space-3);
-}
-
-.run-feed li {
-  margin: 0;
-  text-wrap: pretty;
-}
-
 .surface .ledger {
   margin-top: var(--space-4);
 }
@@ -347,6 +340,7 @@ button,
   color: var(--text);
   text-decoration: underline;
   text-underline-offset: 0.18em;
+  white-space: nowrap;
   transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
 }
 
@@ -366,6 +360,33 @@ button:disabled {
   transform: none;
 }
 
+button.is-busy,
+button.is-busy:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
+button.is-busy:hover,
+button.is-busy:disabled:hover {
+  text-decoration: none;
+}
+
+.run-status {
+  margin: var(--space-4) 0 0;
+  max-width: var(--measure);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+
+.actions + .quiet,
+.actions + .run-status,
+.run-status + .quiet,
+.quiet + .quiet {
+  margin-top: var(--space-3);
+}
+
 .primary {
   background: var(--accent);
   color: var(--accent-ink);
@@ -376,6 +397,10 @@ button:disabled {
 .primary:hover {
   background: var(--accent-hover);
   text-decoration: none;
+}
+
+.primary {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
 
 .ledger {
@@ -610,7 +635,7 @@ button:disabled {
 /* Homepage */
 .home-page {
   display: grid;
-  gap: var(--space-9);
+  gap: var(--space-8);
 }
 
 .home-hero {
@@ -665,21 +690,49 @@ button:disabled {
 
 .home-ledger-panel .person,
 .home-ledger-panel .specimen {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-4);
   padding: var(--space-4) 0;
+  align-items: baseline;
+}
+
+.home-ledger-panel .person .name,
+.home-ledger-panel .specimen .name {
+  grid-column: 1;
+}
+
+.home-ledger-panel .person .status,
+.home-ledger-panel .specimen .status {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.home-ledger-panel .person .work,
+.home-ledger-panel .specimen .work {
+  grid-column: 1;
+  color: var(--text-muted);
+}
+
+.home-ledger-panel .person .amount {
+  grid-column: 2;
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-ledger-panel .person .account,
+.home-ledger-panel .specimen .account {
+  grid-column: 1 / -1;
+  font-size: 1rem;
 }
 
 .home-ledger-panel .person span[data-label],
 .home-ledger-panel .specimen span[data-label] {
-  display: block;
-  position: static;
-  width: auto;
-  height: auto;
-  overflow: visible;
-  clip: auto;
-  color: var(--text-muted);
-  font-size: 1rem;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
 }
 
 .home-panel-head h2 {
@@ -750,8 +803,7 @@ button:disabled {
 
 .home-section-head h2,
 .home-showcase-copy h2,
-.home-split-lead h2,
-.home-limits-head h2 {
+.home-split-lead h2 {
   margin: 0;
   font-size: clamp(1.85rem, 3vw, 2.5rem);
   line-height: 1.1;
@@ -797,7 +849,6 @@ button:disabled {
 
 .home-step-title,
 .home-guarantee h3,
-.home-scenario h3,
 .home-slip-name {
   margin: 0;
   font-family: var(--font-display);
@@ -809,8 +860,7 @@ button:disabled {
 }
 
 .home-step-body,
-.home-guarantee p,
-.home-scenario p {
+.home-guarantee p {
   margin: 0;
   max-width: var(--measure);
   text-wrap: pretty;
@@ -892,56 +942,6 @@ button:disabled {
   padding-top: 0;
 }
 
-.home-scenarios {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-5);
-}
-
-.home-scenario {
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  gap: var(--space-3);
-  align-content: start;
-}
-
-.home-scenario:first-child {
-  grid-column: 1 / -1;
-}
-
-.home-scenario-detail {
-  font-size: 1rem;
-}
-
-.home-limits-band {
-  background: var(--surface-recessed);
-  padding: var(--space-7);
-  gap: var(--space-5);
-}
-
-.home-limits-head {
-  display: grid;
-  gap: var(--space-3);
-  max-width: 46rem;
-}
-
-.home-limits-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-6);
-}
-
-.home-limits-list li {
-  margin: 0;
-  text-wrap: pretty;
-}
-
 .home-cta {
   background: var(--ink-surface);
   color: var(--ink-text);
@@ -1012,15 +1012,18 @@ button:disabled {
   .home-steps,
   .home-showcase,
   .home-split,
-  .home-scenarios,
-  .home-limits-list,
   .home-cta,
   .foot-grid {
     grid-template-columns: 1fr;
   }
 
+  .home-ledger-panel .person,
+  .home-ledger-panel .specimen {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
   .home-page {
-    gap: var(--space-8);
+    gap: var(--space-7);
   }
 
   .home-hero,
@@ -1029,7 +1032,6 @@ button:disabled {
     gap: var(--space-6);
   }
 
-  .home-limits-band,
   .home-cta {
     padding: var(--space-5);
   }
@@ -1078,19 +1080,46 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .home-view-stage {
+  .home-view-stage,
+  #content.is-entering {
     animation: arrive 220ms ease;
+  }
+
+  #content.is-entering .tick svg path {
+    animation: draw 400ms ease;
+  }
+
+  #content.is-entering .mark path {
+    animation: draw 280ms ease;
+  }
+
+  .primary:hover {
+    transform: translateY(-1px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .person.is-new {
+  .person.is-new,
+  #content.is-entering,
+  #content.is-entering .tick svg path,
+  #content.is-entering .mark path {
     animation: none;
   }
 
   button:active,
-  .button:active {
+  .button:active,
+  .primary:hover {
     transform: none;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+
+  to {
+    stroke-dashoffset: 0;
   }
 }
 

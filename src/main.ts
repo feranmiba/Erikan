@@ -48,6 +48,7 @@ type ChainRun = {
 
 const app = document.querySelector<HTMLElement>("#app");
 if (!app) throw new Error("Missing #app");
+let paintedRoute: Route | null = null;
 
 let book = loadBook();
 let keys = loadKeys();
@@ -64,6 +65,7 @@ let joinBusy = false;
 let joinStatus = "";
 let importText = "";
 let importError = "";
+let importBusy = false;
 let copyNote = "";
 let staffError = "";
 let removeId = "";
@@ -75,7 +77,8 @@ let clearOpen = false;
 let payrollRunning = false;
 let payrollError = "";
 let payrollDone = "";
-let payrollSteps: Array<{ text: string; href: string | null }> = [];
+let payrollNow = "";
+let payrollLive: Record<string, { state: string; tx?: string }> = {};
 const payrollPaid = new Set<string>();
 let auditorBusy = false;
 let auditorError = "";
@@ -147,6 +150,10 @@ function clearErrors(): void {
 
 function render(): void {
   if (!app) return;
+  const keepScroll = payrollRunning || importBusy || joinBusy || auditorBusy || payslipBusy;
+  const entering = paintedRoute !== route;
+  paintedRoute = route;
+  const y = window.scrollY;
   document.title = titleFor(route);
   app.replaceChildren(skipLink(), shell());
   const fresh = freshId;
@@ -154,6 +161,8 @@ function render(): void {
   if (fresh) {
     document.getElementById(`person-${fresh}`)?.classList.add("is-new");
   }
+  if (entering) document.getElementById("content")?.classList.add("is-entering");
+  if (keepScroll) window.scrollTo(0, y);
 }
 
 function titleFor(current: Route): string {
@@ -500,6 +509,7 @@ function inviteBlock(): HTMLElement {
   area.name = "join-record";
   area.rows = 4;
   area.value = importText;
+  area.disabled = importBusy;
   area.addEventListener("input", () => {
     importText = area.value;
   });
@@ -508,17 +518,24 @@ function inviteBlock(): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "primary";
-  button.textContent = "Add the join record";
+  setBusy(button, importBusy, "Add the join record", "Checking the account…");
   button.addEventListener("click", () => {
     void importJoinRecord();
   });
   actions.append(button);
   block.append(importHeading, importNote, field, actions);
+  if (importBusy) {
+    const status = el("p", "run-status");
+    status.setAttribute("aria-live", "polite");
+    status.textContent = "Checking that account on the confidential token.";
+    block.append(status);
+  }
   if (importError) block.append(errorText(importError));
   return block;
 }
 
 async function importJoinRecord(): Promise<void> {
+  if (importBusy) return;
   const record = parseJoinRecord(importText.trim());
   if (!record) {
     importError = "That join record is not complete.";
@@ -532,6 +549,8 @@ async function importJoinRecord(): Promise<void> {
     return;
   }
   importError = "";
+  importBusy = true;
+  render();
   try {
     const { readRegisteredViewingKey } = await import("./register-account");
     const onChain = await readRegisteredViewingKey(record.account);
@@ -549,9 +568,14 @@ async function importJoinRecord(): Promise<void> {
     importError = "";
     copyNote = `${person.name} joined from their own computer.`;
   } catch (error) {
-    importError = error instanceof Error ? error.message : "That join record could not be checked.";
+    const message = error instanceof Error ? error.message : "That join record could not be checked.";
+    importError = message.includes("dynamically imported module")
+      ? "This page is out of date. Reload it, then add the join record again."
+      : message;
+  } finally {
+    importBusy = false;
+    render();
   }
-  render();
 }
 
 function bookTools(): HTMLElement {
@@ -877,14 +901,14 @@ function inviteJoinPage(invite: JoinInvite): HTMLElement {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "primary";
-    button.textContent = joinBusy ? "Registering…" : "Create my keys";
-    button.disabled = joinBusy;
+    setBusy(button, joinBusy, "Create my keys", "Registering…");
     button.addEventListener("click", () => {
       void finishInviteJoin(invite);
     });
     panel.append(button);
     if (joinStatus) {
-      const status = el("p", "quiet");
+      const status = el("p", "run-status");
+      status.setAttribute("aria-live", "polite");
       status.textContent = joinStatus;
       panel.append(status);
     }
@@ -1038,8 +1062,7 @@ function runPage(): HTMLElement {
   const runButton = document.createElement("button");
   runButton.type = "button";
   runButton.className = "primary";
-  runButton.textContent = payrollRunning ? "Paying…" : "Run payroll";
-  runButton.disabled = payrollRunning;
+  setBusy(runButton, payrollRunning, "Run payroll", "Paying…");
   runButton.addEventListener("click", () => {
     void startPayroll();
   });
@@ -1088,12 +1111,17 @@ function runPage(): HTMLElement {
   panel.append(actions);
   if (staffError) panel.append(errorText(staffError));
   if (payrollError) panel.append(errorText(payrollError));
+  if (payrollRunning || payrollNow) {
+    const status = el("p", "run-status");
+    status.setAttribute("aria-live", "polite");
+    status.textContent = payrollNow || "Starting the pay run.";
+    panel.append(status);
+  }
   if (payrollDone) {
     const done = el("p", "quiet");
     done.textContent = payrollDone;
     panel.append(done);
   }
-  if (payrollSteps.length > 0) panel.append(payrollFeed());
 
   if (chainRun?.contractId) {
     const contract = el("p", "quiet");
@@ -1116,31 +1144,8 @@ function runPage(): HTMLElement {
   return layout;
 }
 
-function payrollFeed(): HTMLElement {
-  const feed = el("ol", "run-feed");
-  feed.setAttribute("aria-live", "polite");
-  for (const step of payrollSteps) {
-    const item = document.createElement("li");
-    item.append(document.createTextNode(step.text));
-    if (step.href) {
-      const link = document.createElement("a");
-      link.href = step.href;
-      link.target = "_blank";
-      link.rel = "noreferrer";
-      link.textContent = "Open the transaction";
-      item.append(document.createTextNode(" "), link);
-    }
-    feed.append(item);
-  }
-  return feed;
-}
-
 function explorerTxUrl(hash: string): string {
   return `https://stellar.expert/explorer/testnet/tx/${hash}`;
-}
-
-function pushPayrollStep(text: string, hash?: string): void {
-  payrollSteps = [...payrollSteps, { text, href: hash ? explorerTxUrl(hash) : null }];
 }
 
 function handlePayrollEvent(event: {
@@ -1154,26 +1159,36 @@ function handlePayrollEvent(event: {
   skippedAll?: boolean;
 }): void {
   if (event.kind === "step" && event.text) {
-    pushPayrollStep(event.text);
-  } else if (event.kind === "tx" && event.text && event.hash) {
-    pushPayrollStep(event.text, event.hash);
-  } else if (event.kind === "line" && event.name && event.state) {
-    if ((event.state === "paid" || event.state === "skipped") && event.account) {
-      payrollPaid.add(event.account);
+    payrollNow = payrollHeadline(event.text);
+    const paying = event.text.match(/^Paying (.+)\.$/);
+    if (paying) {
+      const person = book.people.find((item) => item.name === paying[1]);
+      if (person?.account) payrollLive[person.account] = { state: "Paying" };
     }
+    const registering = event.text.match(/^Registering (.+)\.$/);
+    if (registering) {
+      const person = book.people.find((item) => item.name === registering[1]);
+      if (person?.account) payrollLive[person.account] = { state: "Registering" };
+    }
+  } else if (event.kind === "tx" && event.text) {
+    payrollNow = payrollHeadline(event.text);
+  } else if (event.kind === "line" && event.name && event.state && event.account) {
+    if (event.state === "paid" || event.state === "skipped") payrollPaid.add(event.account);
     const labels: Record<string, string> = {
-      registered: `${event.name} is registered.`,
-      checking: `${event.name} is not paid yet.`,
-      paid: `${event.name} is paid.`,
-      skipped: `${event.name} was already paid, so this run skipped that line.`,
-      marked: `${event.name} is marked paid on the contract.`,
+      registered: "Registered",
+      checking: "Checking",
+      paid: "Paid",
+      skipped: "Skipped",
+      marked: "Marked",
     };
-    const text = labels[event.state] ?? `${event.name}: ${event.state}`;
-    pushPayrollStep(text, event.tx);
+    payrollLive[event.account] = { state: labels[event.state] ?? event.state, tx: event.tx };
+    payrollNow = `${event.name}: ${labels[event.state] ?? event.state}.`;
   } else if (event.kind === "done" && event.text) {
     payrollDone = event.text;
+    payrollNow = "";
   } else if (event.kind === "stopped" && event.text) {
     payrollDone = event.text;
+    payrollNow = "";
   } else if (event.kind === "error" && event.text) {
     payrollError = event.text;
   }
@@ -1202,7 +1217,8 @@ async function startPayroll(): Promise<void> {
   staffError = "";
   payrollError = "";
   payrollDone = "";
-  payrollSteps = [];
+  payrollNow = "Starting the pay run.";
+  payrollLive = {};
   payrollPaid.clear();
   payrollRunning = true;
   render();
@@ -1239,6 +1255,7 @@ async function startPayroll(): Promise<void> {
     payrollError = error instanceof Error ? error.message : "The pay run failed.";
   } finally {
     payrollRunning = false;
+    if (payrollError) payrollNow = "";
     render();
   }
 }
@@ -1480,13 +1497,18 @@ function auditorPage(): HTMLElement {
   const open = document.createElement("button");
   open.type = "button";
   open.className = "primary";
-  open.textContent = auditorBusy ? "Opening…" : "Open the amounts";
-  open.disabled = auditorBusy;
+  setBusy(open, auditorBusy, "Open the amounts", "Opening…");
   open.addEventListener("click", () => {
     void showAuditor();
   });
   actions.append(open);
   panel.append(note, actions);
+  if (auditorBusy) {
+    const status = el("p", "run-status");
+    status.setAttribute("aria-live", "polite");
+    status.textContent = "Opening every amount from the chain events.";
+    panel.append(status);
+  }
   if (auditorError) panel.append(errorText(auditorError));
   if (auditorLines.length > 0) {
     const list = el("div", "ledger");
@@ -1570,6 +1592,7 @@ function payslipPage(): HTMLElement {
     option.selected = person.account === payslipAccount;
     select.append(option);
   }
+  select.disabled = payslipBusy;
   select.addEventListener("change", () => {
     payslipAccount = select.value;
     payslipView = null;
@@ -1581,13 +1604,18 @@ function payslipPage(): HTMLElement {
   const open = document.createElement("button");
   open.type = "button";
   open.className = "primary";
-  open.textContent = payslipBusy ? "Opening…" : "Open this payslip";
-  open.disabled = payslipBusy;
+  setBusy(open, payslipBusy, "Open this payslip", "Opening…");
   open.addEventListener("click", () => {
     void showPayslip();
   });
   actions.append(open);
   panel.append(field, actions);
+  if (payslipBusy) {
+    const status = el("p", "run-status");
+    status.setAttribute("aria-live", "polite");
+    status.textContent = "Opening this payment with the key held here.";
+    panel.append(status);
+  }
   if (payslipError) panel.append(errorText(payslipError));
   if (payslipView) {
     const facts = el("dl", "facts");
@@ -1801,12 +1829,25 @@ function personRow(person: Person, editable: boolean): HTMLElement {
   const statusLabel = el("span");
   statusLabel.dataset.label = "Payment";
   statusLabel.textContent = "Payment";
+  const live = person.account ? payrollLive[person.account] : undefined;
   if (person.paid) {
-    status.append(statusLabel, clerkMark(), document.createTextNode("Paid"));
+    status.append(statusLabel, clerkMark(), document.createTextNode(live?.state === "Skipped" ? "Skipped" : "Paid"));
+  } else if (live) {
+    const statusText = document.createElement("span");
+    statusText.textContent = live.state;
+    status.append(statusLabel, statusText);
   } else {
     const statusText = document.createElement("span");
     statusText.textContent = "Not paid";
     status.append(statusLabel, statusText);
+  }
+  if (live?.tx) {
+    const link = document.createElement("a");
+    link.href = explorerTxUrl(live.tx);
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    link.textContent = "Open";
+    status.append(document.createTextNode(" "), link);
   }
 
   row.append(name, work, amount, account, status);
@@ -1940,6 +1981,7 @@ function clerkUnderline(): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", "M2 7c14-5 22 7 38-1 10-5 22 4 46-2");
+  path.setAttribute("pathLength", "100");
   path.setAttribute("fill", "none");
   path.setAttribute("stroke", "currentColor");
   path.setAttribute("stroke-width", "2.4");
@@ -1955,12 +1997,29 @@ function clerkMark(): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", "M2 8c3-1 4 3 7-4 2-4 4-5 9-2");
+  path.setAttribute("pathLength", "100");
   path.setAttribute("fill", "none");
   path.setAttribute("stroke", "currentColor");
   path.setAttribute("stroke-width", "1.7");
   path.setAttribute("stroke-linecap", "round");
   svg.append(path);
   return svg;
+}
+
+function payrollHeadline(text: string): string {
+  if (text.startsWith("Employer account ")) return "The employer account is ready.";
+  if (text.startsWith("Opened contract run")) return "The contract run is open.";
+  return text;
+}
+
+function setBusy(button: HTMLButtonElement, busy: boolean, idle: string, waiting: string): void {
+  const measure = idle.length >= waiting.length ? idle : waiting;
+  button.style.minWidth = `calc(${measure.length}ch + 2rem)`;
+  button.disabled = busy;
+  button.textContent = busy ? waiting : idle;
+  button.classList.toggle("is-busy", busy);
+  if (busy) button.setAttribute("aria-busy", "true");
+  else button.removeAttribute("aria-busy");
 }
 
 function errorText(message: string): HTMLParagraphElement {
