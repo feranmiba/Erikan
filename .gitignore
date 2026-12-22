@@ -4,6 +4,7 @@ dist
 spike
 .pay-run
 public/views.json
+public/vendor
 target
 .stellar
 *.local

@@ -8,16 +8,11 @@ Live app: [erikan.vercel.app](https://erikan.vercel.app/). Source: [github.com/f
 
 An employer who needs to pay several people and resume a failed run without paying anyone twice.
 
-## How to run
+## How to try it
 
-The confidential-token demo is not committed. Install it once:
+Open [erikan.vercel.app](https://erikan.vercel.app/). Book, Join, Run payroll, Auditor, and Payslip work in that browser. You do not need to clone this repo.
 
-```bash
-git clone --depth 1 https://github.com/brozorec/stellar-confidential-token-demo.git spike/stellar-confidential-token-demo
-cd spike/stellar-confidential-token-demo && pnpm install && cd ../..
-```
-
-Then:
+To run the site locally:
 
 ```bash
 npm install
@@ -26,21 +21,20 @@ npm run dev
 
 Open http://localhost:5173
 
-`npm run dev` starts the site and the local pay server. Home is the desk for the current period. Book, Join, Run, Auditor, and Payslip are the working pages. A person’s name opens their record. Activity, Settings, How a run works, and Limits are linked in the footer.
-
-The live Vercel site shows the book and the December record. A pay run needs `npm run dev` on a computer that has the confidential-token demo installed.
+Home is the desk for the current period. Book, Join, Run, Auditor, and Payslip are the working pages. A person’s name opens their record. Activity, Settings, How a run works, and Limits are linked in the footer.
 
 ## How to pay a period
 
 1. On **Book**, name the period and add each person with a name, the work, and a whole amount. The list stays in this browser.
 2. On **Join**, each person picks their line and presses **Create my keys**. EriKan creates a Stellar account and the confidential key in that browser. The book keeps only the public `G…` account. Download the key file and keep it. Join does not take a Freighter address: registering on the confidential token needs those keys.
-3. On **Run**, press **Run payroll**. The page sends the staff list and the keys held in this browser to the pay server on this computer.
+3. On **Run**, press **Run payroll**. This browser funds, registers, and pays each unpaid line on Stellar testnet.
 4. Watch the progress list. Each register, payment, and contract mark links to Stellar testnet.
 5. Press **Run payroll** again. Anyone already paid is skipped.
+6. Open **Auditor** to read every amount from that run, then **Payslip** to open one person’s amount with the key held in this browser.
 
-The first run creates a testnet employer account on this computer, funds it with Friendbot, registers the accounts, opens a contract run, and pays the unpaid lines. The employer secret stays in `.pay-run/`. It is not a Freighter wallet.
+The first run creates a testnet employer account in this browser, funds it with Friendbot, registers the accounts, opens a contract run, and pays the unpaid lines. The employer secret stays in this browser. It is not a Freighter wallet.
 
-If a line has not joined, **Run payroll** stops and names that person. If the pay server is not running, the page says to start the app with `npm run dev`.
+If a line has not joined, **Run payroll** stops and names that person.
 
 Join still happens on the same computer as the book. The staff list lives in that browser.
 
@@ -51,7 +45,7 @@ The live app and this repo show the December 2026 testnet run. The staff names a
 - `public/run.json` has the employer account, staff accounts, transfer hashes, and the contract marks.
 - `deployments/paybook.json` has the EriKan run contract id.
 
-After `npm install` and `npm run dev`, open Activity to inspect that run. Secrets stay in `.pay-run/`, which is not part of the repo.
+Open Activity on the live app to inspect that run. Secrets from a browser run stay in that browser. The terminal scripts still write secrets to `.pay-run/`, which is not part of the repo.
 
 ## EriKan contract
 
@@ -61,7 +55,7 @@ This repo has its own Soroban contract in `contracts/pay-run`. It records a pay 
 - `mark_paid` needs the employer signature and fails if that line is already paid.
 - `status` returns the paid and unpaid line IDs.
 
-The contract never stores a plain salary. It also cannot see whether a confidential transfer happened. The pay server checks the transfer event on chain, then calls `mark_paid`. A mark is a record of that check.
+The contract never stores a plain salary. It also cannot see whether a confidential transfer happened. The run checks the transfer event on chain, then calls `mark_paid`. A mark is a record of that check.
 
 The confidential transfers still use the shared testnet token contracts from the OpenZeppelin demo. EriKan does not rewrite that token.
 
@@ -86,6 +80,13 @@ The contract tests cover a second mark, the wrong signer, a missing signature, a
 
 ## Command line
 
+The confidential-token demo is not committed. Install it once if you want the terminal scripts:
+
+```bash
+git clone --depth 1 https://github.com/brozorec/stellar-confidential-token-demo.git spike/stellar-confidential-token-demo
+cd spike/stellar-confidential-token-demo && pnpm install && cd ../..
+```
+
 The same pay run can still be started from the terminal:
 
 ```bash
@@ -107,22 +108,14 @@ Accounts, line salts, and secrets are written to `.pay-run/` and are not part of
 - Each person creates their own keys. The staff list keeps the public account only.
 - Run payroll pays unpaid lines from the Run page, and a second press skips anyone already paid.
 - The EriKan contract records hashed line IDs and paid status for the run.
-- The auditor view opens the amounts. Each employee’s key opens only that employee’s payment. Those amounts are not published on the site.
-
-```bash
-spike/stellar-confidential-token-demo/node_modules/.bin/tsx scripts/views.ts
-```
-
-That writes `.pay-run/views.json` from the latest run. The opened amounts stay off the site.
+- After a run in the browser, Auditor opens the amounts. Each employee’s key opens only that employee’s payment. Those amounts are not published on the site.
 
 ## Limits
 
 - This is a testnet prototype.
 - On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.
-- The run contract cannot see a confidential transfer. It only stores the employer’s mark after the pay server has checked the chain.
+- The run contract cannot see a confidential transfer. It only stores the employer’s mark after the run has checked the chain.
 - Staff names in the December run are demo values. The amounts are not published on the site. The accounts and transaction hashes are real testnet records.
-- The browser does not submit the Stellar transactions itself. The local pay server does.
-- The public Vercel site cannot run payroll. A live pay run needs `npm run dev` on a computer that has the confidential-token demo installed.
 - Join is still one computer: each person creates keys in the browser that holds the book.
 - The employer payer is a testnet account created for the run, funded by Friendbot. It is not the employer’s Freighter wallet.
 - The employer still uses the published demo auditor key, auditor 0 on the shared testnet token.

@@ -1,22 +1,29 @@
 import { defineConfig } from "vite";
 
 const pages = process.env.GITHUB_PAGES === "true";
-const payServer = "http://127.0.0.1:8787";
+const isolation = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "credentialless",
+};
 
 export default defineConfig({
   base: pages ? "/Erikan/" : "/",
   server: {
     port: 5173,
     strictPort: true,
-    proxy: {
-      "/api": payServer,
-    },
+    headers: isolation,
   },
   preview: {
     port: 4173,
     strictPort: true,
-    proxy: {
-      "/api": payServer,
+    headers: isolation,
+  },
+  optimizeDeps: {
+    exclude: ["@aztec/bb.js"],
+  },
+  build: {
+    rollupOptions: {
+      external: ["@aztec/bb.js"],
     },
   },
 });

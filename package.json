@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "node scripts/vendor-bb.mjs && vite",
+    "prebuild": "node scripts/vendor-bb.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "pay-server": "spike/stellar-confidential-token-demo/node_modules/.bin/tsx scripts/server.ts",
@@ -15,7 +16,9 @@
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.2.8",
     "@fontsource/newsreader": "^5.2.8",
-    "@stellar/stellar-sdk": "^17.5.0"
+    "@stellar/stellar-sdk": "^17.5.0",
+    "buffer": "^6.0.3",
+    "stellar-confidential-token-sdk": "github:brozorec/stellar-confidential-token-sdk#341a5b9"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

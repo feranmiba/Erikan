@@ -261,14 +261,14 @@ function workflowSection(): HTMLElement {
     {
       step: "3",
       title: "Run payroll",
-      body: "On Run, press Run payroll. The pay server on this computer funds, registers, and pays unpaid lines. If it stops partway, press it again to skip anyone already paid.",
+      body: "On Run, press Run payroll. This browser funds, registers, and pays unpaid lines on Stellar testnet. If it stops partway, press it again to skip anyone already paid.",
       href: "#/run",
       linkLabel: "Open Run",
     },
     {
       step: "4",
       title: "Read the payments two ways",
-      body: "Run scripts/views.ts to decode the chain events. Auditor opens every amount in the run; Payslip opens only one person’s amount with their own key. This site does not publish those amounts.",
+      body: "After the run, Auditor opens every amount in this browser. Payslip opens only one person’s amount with their own key. Those amounts are not published on the site.",
       href: "#/auditor",
       linkLabel: "Open Auditor",
     },
@@ -372,7 +372,7 @@ function guaranteesSection(): HTMLElement {
   const items: Array<{ title: string; body: string }> = [
     {
       title: "A stopped run continues without paying anyone twice",
-      body: "Before sending a transfer, the pay server reads on-chain transfer events from the run’s starting ledger. If a payment already settled, that employee is skipped automatically.",
+      body: "Before sending a transfer, the run reads on-chain transfer events from the run’s starting ledger. If a payment already settled, that employee is skipped automatically.",
     },
     {
       title: "Secret keys never enter the employer’s staff list",
@@ -413,7 +413,7 @@ function scenariosSection(): HTMLElement {
   heading.textContent = "Practical ways to try EriKan";
   const intro = el("p", "home-section-intro");
   intro.textContent =
-    "The pay run works on Stellar testnet from the Run page, with the pay server started by npm run dev. Auditor and Payslip still use the views script.";
+    "The pay run works on Stellar testnet from the Run page. Auditor and Payslip open the amounts from that same browser after the run.";
   header.append(heading, intro);
 
   const cases: Array<{
@@ -431,16 +431,16 @@ function scenariosSection(): HTMLElement {
       action: "Start on Book",
     },
     {
-      title: "Test crash recovery with a deliberate pause",
-      body: "The command-line script can still stop after one payment. Inspect the partial run in Activity, then press Run payroll to see the paid line skipped.",
-      detail: "Proves idempotent resumption against live Stellar testnet events.",
+      title: "Press Run payroll a second time",
+      body: "After a finished run, press Run payroll again. Anyone already paid is skipped, and Activity still shows one transfer for each person.",
+      detail: "The second press checks the chain and the contract marks before it would send anything.",
       href: "#/activity",
       action: "View Activity",
     },
     {
       title: "Verify auditor and employee visibility",
-      body: "Run scripts/views.ts after a pay run to verify that the auditor opens every line while one employee’s key cannot open another employee’s transfer amount.",
-      detail: "Writes .pay-run/views.json. The opened amounts stay off this site.",
+      body: "After a pay run, open Auditor to read every line, then open Payslip with one person’s key. That key cannot open another employee’s transfer amount.",
+      detail: "The opened amounts stay in this browser. They are not published on the site.",
       href: "#/payslip",
       action: "Inspect Payslip",
     },
@@ -484,7 +484,7 @@ function limitsSection(): HTMLElement {
   list.setAttribute("role", "list");
 
   const points = [
-    "The browser prepares the staff list and keys. Run payroll sends them to the pay server on this computer, and that server submits the Stellar testnet transactions.",
+    "Join still happens on one computer: each person creates keys in the browser that holds the book. Run payroll then submits the Stellar testnet transactions from that browser.",
     "On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim on-chain salary privacy.",
     "Accounts register under the published demo auditor key (auditor 0 on the shared testnet token), not a private employer auditor key.",
     "Staff names in the December run are demo values. The amounts are not published on this site. The accounts, transfers, and contract marks are on Stellar testnet.",
@@ -523,7 +523,7 @@ function closingCtaSection(props: HomePageProps): HTMLElement {
   text.textContent =
     props.people.length > 0
       ? props.job.text
-      : "Write your first staff line, generate keys locally on Join, and export a public-only staff list when you are ready to run the script.";
+      : "Write your first staff line, generate keys on Join, then press Run payroll.";
   copy.append(heading, text);
 
   const actions = el("div", "actions home-cta-actions");

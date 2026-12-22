@@ -12,6 +12,7 @@ import {
   saveKey,
   type Person,
 } from "./store";
+import { clearVisitorRun, loadVisitorRun, publicRun } from "./run-store";
 
 type Route =
   | "home"
@@ -64,12 +65,25 @@ let personId = "";
 let bookQuery = "";
 let bookFilter: BookFilter = "all";
 let clearOpen = false;
-let payServer: "unknown" | "ready" | "missing" = "unknown";
 let payrollRunning = false;
 let payrollError = "";
 let payrollDone = "";
 let payrollSteps: Array<{ text: string; href: string | null }> = [];
 const payrollPaid = new Set<string>();
+let auditorBusy = false;
+let auditorError = "";
+let auditorLines: Array<{ name: string; work: string; amount: string; transferTx: string }> = [];
+let payslipAccount = "";
+let payslipBusy = false;
+let payslipError = "";
+let payslipView: {
+  name: string;
+  work: string;
+  amount: string;
+  transferTx: string;
+  otherName: string;
+  otherKeyOpenedOtherAmount: boolean;
+} | null = null;
 
 const nameDraft = { value: "" };
 const workDraft = { value: "" };
@@ -79,13 +93,13 @@ window.addEventListener("hashchange", () => {
   route = readRoute();
   clearErrors();
   render();
-  if (route === "home" || route === "run" || route === "activity" || route === "person") void loadChainRun();
-  if (route === "run") void checkPayServer();
+  if (route === "home" || route === "run" || route === "activity" || route === "person" || route === "auditor" || route === "payslip") {
+    void loadChainRun();
+  }
 });
 
 render();
 void loadChainRun();
-if (route === "run") void checkPayServer();
 
 function readRoute(): Route {
   const hash = window.location.hash.replace(/^#\/?/, "");
@@ -151,6 +165,12 @@ function publicFile(name: string): string {
 }
 
 async function loadChainRun(): Promise<void> {
+  const visitor = loadVisitorRun();
+  if (visitor) {
+    chainRun = publicRun(visitor);
+    render();
+    return;
+  }
   try {
     const response = await fetch(publicFile("run.json"));
     if (!response.ok) throw new Error("missing");
@@ -306,16 +326,6 @@ function fact(labelText: string, value: string): HTMLElement {
   return row;
 }
 
-async function checkPayServer(): Promise<void> {
-  try {
-    const response = await fetch("/api/health");
-    payServer = response.ok ? "ready" : "missing";
-  } catch {
-    payServer = "missing";
-  }
-  if (route === "run") render();
-}
-
 function howPage(): HTMLElement {
   const layout = el("div", "layout");
   const intro = el("div");
@@ -338,11 +348,11 @@ function howPage(): HTMLElement {
     ),
     howBlock(
       "Pay the unpaid lines",
-      "On Run, press Run payroll. The pay server on this computer pays each unpaid line. If the run stops, press it again. Anyone already paid is skipped.",
+      "On Run, press Run payroll. This page pays each unpaid line on Stellar testnet. If the run stops, press it again. Anyone already paid is skipped.",
     ),
     howBlock(
       "Read the payments",
-      "Auditor opens every amount with the testnet demo auditor key. Payslip opens one person’s amount with that person’s key. This site does not publish those amounts.",
+      "After a run in this browser, Auditor opens every amount with the testnet demo auditor key. Payslip opens one person’s amount with that person’s key. Those amounts stay in this browser.",
     ),
   );
   layout.append(intro, panel);
@@ -372,8 +382,8 @@ function limitsPage(): HTMLElement {
   const panel = el("section", "surface");
   panel.append(
     howBlock(
-      "The browser does not send the payments",
-      "Book and Join prepare the staff list and the keys. Run payroll sends those files to the pay server on this computer, and that server submits the confidential transfers.",
+      "Join still happens on one computer",
+      "Each person creates keys in the browser that holds the book. Run payroll then proves and submits the confidential transfers from that same browser.",
     ),
     howBlock(
       "The proofs are not yet zero-knowledge",
@@ -763,11 +773,11 @@ function runPage(): HTMLElement {
   const note = el("div", "note");
   const noteText = el("p");
   noteText.textContent =
-    "Run payroll sends the staff list and the keys held in this browser to the pay server on this computer. That server pays each unpaid line on Stellar testnet. A second press skips anyone already paid.";
+    "Run payroll pays each unpaid line on Stellar testnet from this browser. The keys stay here. A second press skips anyone already paid.";
   note.append(noteText);
   const demo = el("p", "quiet");
   demo.textContent =
-    "Testnet prototype. The keys stay on this computer. Amounts from this run are not published on the site.";
+    "Testnet prototype. The first proof can take a minute while the proving files load. Amounts from this run are not published on the site.";
   note.append(demo);
   intro.append(note);
 
@@ -776,7 +786,7 @@ function runPage(): HTMLElement {
   runButton.type = "button";
   runButton.className = "primary";
   runButton.textContent = payrollRunning ? "Paying…" : "Run payroll";
-  runButton.disabled = payrollRunning || payServer === "missing";
+  runButton.disabled = payrollRunning;
   runButton.addEventListener("click", () => {
     void startPayroll();
   });
@@ -823,13 +833,6 @@ function runPage(): HTMLElement {
     actions.append(downloadKeys);
   }
   panel.append(actions);
-  if (payServer === "missing") {
-    panel.append(
-      errorText(
-        "The pay server is not running on this computer. Start the app with npm run dev, then press Run payroll.",
-      ),
-    );
-  }
   if (staffError) panel.append(errorText(staffError));
   if (payrollError) panel.append(errorText(payrollError));
   if (payrollDone) {
@@ -924,25 +927,6 @@ function handlePayrollEvent(event: {
   render();
 }
 
-async function readPayrollStream(response: Response): Promise<void> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("The pay server sent no progress.");
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const parts = buffer.split("\n\n");
-    buffer = parts.pop() ?? "";
-    for (const part of parts) {
-      const line = part.split("\n").find((item) => item.startsWith("data: "));
-      if (!line) continue;
-      handlePayrollEvent(JSON.parse(line.slice(6)) as Parameters<typeof handlePayrollEvent>[0]);
-    }
-  }
-}
-
 async function startPayroll(): Promise<void> {
   if (payrollRunning) return;
   const ready = staffReady();
@@ -966,48 +950,33 @@ async function startPayroll(): Promise<void> {
   payrollRunning = true;
   render();
   try {
-    const response = await fetch("/api/run", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const { runPayroll } = await import("./payroll");
+    await runPayroll(
+      {
         period: book.period,
-        people: ready.people,
-        keys: book.people.map((person) => {
+        people: book.people.map((person) => {
           const held = keys[person.id];
-          if (!held) throw new Error(`${person.name}’s key is not in this browser.`);
+          if (!held || !person.account) throw new Error(`${person.name}’s key is not in this browser.`);
           return {
             name: person.name,
-            publicKey: held.publicKey,
+            work: person.work,
+            amount: person.amount,
+            account: person.account,
             secret: held.secret,
             sk: held.sk,
           };
         }),
-      }),
-    });
-    if (response.status === 409 || response.status === 400) {
-      const body = (await response.json()) as { error?: string };
-      throw new Error(body.error || "The pay server refused this run.");
-    }
-    if (!response.ok) {
-      throw new Error("The pay server is not running on this computer. Start the app with npm run dev, then press Run payroll.");
-    }
-    await readPayrollStream(response);
+      },
+      (event) => {
+        handlePayrollEvent(event);
+      },
+    );
     if (!payrollError && !payrollDone) {
       payrollDone = "The pay run finished.";
     }
     await loadChainRun();
   } catch (error) {
-    payrollError =
-      error instanceof Error
-        ? error.message
-        : "The pay server is not running on this computer. Start the app with npm run dev, then press Run payroll.";
-    if (
-      !(error instanceof Error) ||
-      error instanceof TypeError ||
-      error.message.includes("pay server is not running")
-    ) {
-      payServer = "missing";
-    }
+    payrollError = error instanceof Error ? error.message : "The pay run failed.";
   } finally {
     payrollRunning = false;
     render();
@@ -1053,12 +1022,14 @@ function activityPage(): HTMLElement {
   const heading = el("h1");
   heading.textContent = "Activity";
   const lede = el("p", "lede");
-  lede.textContent = "The latest testnet run, with the transfer for each person who was paid.";
+  lede.textContent = loadVisitorRun()
+    ? "The run from this browser, with the transfer for each person who was paid."
+    : "The December testnet run, with the transfer for each person who was paid.";
   intro.append(heading, lede);
   const panel = el("section", "surface");
   if (!chainRun) {
     const empty = el("p", "empty");
-    empty.textContent = "No testnet run is on this computer yet. Open Run to prepare the staff list.";
+    empty.textContent = "No testnet run is in this browser yet. Open Run to pay the staff list.";
     const go = document.createElement("a");
     go.className = "button primary";
     go.href = "#/run";
@@ -1099,7 +1070,7 @@ function settingsPage(): HTMLElement {
   clearHeading.textContent = "Clear this browser";
   const clearNote = el("p", "quiet");
   clearNote.textContent =
-    "This removes the staff list and any keys held here. It does not undo a payment already sent on testnet.";
+    "This removes the staff list, the keys held here, and this browser’s run. It does not undo a payment already sent on testnet.";
   panel.append(clearHeading, clearNote);
   if (clearOpen) {
     const warn = el("p", "danger");
@@ -1111,8 +1082,12 @@ function settingsPage(): HTMLElement {
     yes.textContent = "Clear the book";
     yes.addEventListener("click", () => {
       clearBook();
+      clearVisitorRun();
       book = loadBook();
       keys = loadKeys();
+      chainRun = null;
+      auditorLines = [];
+      payslipView = null;
       clearOpen = false;
       bookQuery = "";
       bookFilter = "all";
@@ -1226,14 +1201,48 @@ function auditorPage(): HTMLElement {
     "The auditor key opens every amount from the chain events. This site does not publish those amounts. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this view does not claim that salaries are private on-chain.";
   intro.append(heading, lede);
   const panel = el("section", "surface");
-  const empty = el("p", "empty");
-  empty.textContent =
-    "Run scripts/views.ts after a pay run to open the amounts with the auditor key. The result stays in .pay-run/, not on this site.";
-  const activity = document.createElement("a");
-  activity.className = "button primary";
-  activity.href = "#/activity";
-  activity.textContent = "Inspect run activity";
-  panel.append(empty, activity);
+  const visitor = loadVisitorRun();
+  if (!visitor) {
+    const empty = el("p", "empty");
+    empty.textContent =
+      "Run payroll in this browser first. Auditor then opens the amounts from that run. The December amounts stay unpublished.";
+    const run = document.createElement("a");
+    run.className = "button primary";
+    run.href = "#/run";
+    run.textContent = "Open this run";
+    panel.append(empty, run);
+    layout.append(intro, panel);
+    return layout;
+  }
+  const note = el("p", "quiet");
+  note.textContent = "Auditor uses the published demo auditor key. The opened amounts stay in this browser.";
+  const actions = el("div", "actions");
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "primary";
+  open.textContent = auditorBusy ? "Opening…" : "Open the amounts";
+  open.disabled = auditorBusy;
+  open.addEventListener("click", () => {
+    void showAuditor();
+  });
+  actions.append(open);
+  panel.append(note, actions);
+  if (auditorError) panel.append(errorText(auditorError));
+  if (auditorLines.length > 0) {
+    const list = el("div", "ledger");
+    for (const line of auditorLines) {
+      const row = el("article", "chain-line");
+      const name = el("p", "name");
+      name.textContent = `${line.name}, ${line.work}`;
+      const amount = el("p", "amount");
+      amount.textContent = line.amount;
+      const tx = el("p", "quiet");
+      tx.append(document.createTextNode("Transfer "), explorerTx(line.transferTx, line.transferTx));
+      row.append(name, amount, tx);
+      list.append(row);
+    }
+    panel.append(list);
+  }
   layout.append(intro, panel);
   return layout;
 }
@@ -1248,16 +1257,125 @@ function payslipPage(): HTMLElement {
     "Each employee’s key opens that employee’s payment. The same key does not open the other person’s amount. This site does not publish those amounts.";
   intro.append(heading, lede);
   const panel = el("section", "surface");
-  const empty = el("p", "empty");
-  empty.textContent =
-    "A payslip is opened with that person’s key file. The opened amount is not shown on this public site.";
-  const activity = document.createElement("a");
-  activity.className = "button primary";
-  activity.href = "#/activity";
-  activity.textContent = "Inspect run activity";
-  panel.append(empty, activity);
+  const visitor = loadVisitorRun();
+  const holders = book.people.filter((person) => person.account && keys[person.id]?.publicKey === person.account);
+  if (!visitor) {
+    const empty = el("p", "empty");
+    empty.textContent =
+      "Run payroll in this browser first. Payslip then opens one person’s amount with the key held here.";
+    const run = document.createElement("a");
+    run.className = "button primary";
+    run.href = "#/run";
+    run.textContent = "Open this run";
+    panel.append(empty, run);
+    layout.append(intro, panel);
+    return layout;
+  }
+  if (holders.length === 0) {
+    const empty = el("p", "empty");
+    empty.textContent = "No key for this run is held in this browser. Create the keys on Join.";
+    const join = document.createElement("a");
+    join.className = "button primary";
+    join.href = "#/join";
+    join.textContent = "Open Join";
+    panel.append(empty, join);
+    layout.append(intro, panel);
+    return layout;
+  }
+  if (!payslipAccount || !holders.some((person) => person.account === payslipAccount)) {
+    payslipAccount = holders[0]?.account ?? "";
+  }
+  const field = el("div", "field");
+  const label = document.createElement("label");
+  label.htmlFor = "payslip-person";
+  label.textContent = "Payslip for";
+  const select = document.createElement("select");
+  select.id = "payslip-person";
+  for (const person of holders) {
+    const option = document.createElement("option");
+    option.value = person.account ?? "";
+    option.textContent = person.name;
+    option.selected = person.account === payslipAccount;
+    select.append(option);
+  }
+  select.addEventListener("change", () => {
+    payslipAccount = select.value;
+    payslipView = null;
+    payslipError = "";
+    render();
+  });
+  field.append(label, select);
+  const actions = el("div", "actions");
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "primary";
+  open.textContent = payslipBusy ? "Opening…" : "Open this payslip";
+  open.disabled = payslipBusy;
+  open.addEventListener("click", () => {
+    void showPayslip();
+  });
+  actions.append(open);
+  panel.append(field, actions);
+  if (payslipError) panel.append(errorText(payslipError));
+  if (payslipView) {
+    const facts = el("dl", "facts");
+    facts.append(
+      fact("Name", payslipView.name),
+      fact("Work", payslipView.work),
+      fact("Amount", payslipView.amount),
+    );
+    panel.append(facts);
+    const tx = el("p", "quiet");
+    tx.append(document.createTextNode("Transfer "), explorerTx(payslipView.transferTx, payslipView.transferTx));
+    panel.append(tx);
+    if (payslipView.otherName) {
+      const other = el("p", "quiet");
+      other.textContent = payslipView.otherKeyOpenedOtherAmount
+        ? `${payslipView.name}’s key opened ${payslipView.otherName}’s amount.`
+        : `${payslipView.name}’s key does not open ${payslipView.otherName}’s amount.`;
+      panel.append(other);
+    }
+  }
   layout.append(intro, panel);
   return layout;
+}
+
+async function showAuditor(): Promise<void> {
+  const visitor = loadVisitorRun();
+  if (!visitor || auditorBusy) return;
+  auditorBusy = true;
+  auditorError = "";
+  auditorLines = [];
+  render();
+  try {
+    const { openAuditorView } = await import("./chain-views");
+    auditorLines = await openAuditorView(visitor);
+  } catch (error) {
+    auditorError = error instanceof Error ? error.message : "The auditor view could not open this run.";
+  } finally {
+    auditorBusy = false;
+    render();
+  }
+}
+
+async function showPayslip(): Promise<void> {
+  const visitor = loadVisitorRun();
+  const person = book.people.find((item) => item.account === payslipAccount);
+  const held = person ? keys[person.id] : undefined;
+  if (!visitor || !person?.account || !held || payslipBusy) return;
+  payslipBusy = true;
+  payslipError = "";
+  payslipView = null;
+  render();
+  try {
+    const { openPayslip } = await import("./chain-views");
+    payslipView = await openPayslip(visitor, person.account, held.sk);
+  } catch (error) {
+    payslipError = error instanceof Error ? error.message : "This payslip could not be opened.";
+  } finally {
+    payslipBusy = false;
+    render();
+  }
 }
 
 function explorerTx(hash: string, label: string): HTMLAnchorElement {
