@@ -1,7 +1,7 @@
 export type RunParty = {
   name: string;
   publicKey: string;
-  secret: string;
+  secret?: string;
   sk: string;
 };
 

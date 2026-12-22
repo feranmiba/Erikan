@@ -1,11 +1,11 @@
 import "./buffer";
+import { rpc } from "@stellar/stellar-sdk";
 import {
   ChainClient,
   Grumpkin,
   addressToField,
   buildRegisterWitness,
   deriveKeys,
-  keypairSigner,
   proverFromArtifact,
   submitRegister,
 } from "stellar-confidential-token-sdk";
@@ -13,6 +13,7 @@ import registerCircuit from "stellar-confidential-token-sdk/circuits/register.js
 import { ensureBrowserBackend } from "./bb-loader";
 import { TESTNET } from "./deployments";
 import type { HeldKey, ViewingKey } from "./store";
+import { walletSigner } from "./wallet";
 
 export function pointFromViewingKey(pvk: ViewingKey) {
   return Grumpkin.fromAffine({ x: BigInt(pvk.x), y: BigInt(pvk.y) });
@@ -30,14 +31,13 @@ export async function registerHeldAccount(
     throw new Error("This browser cannot prove the confidential register. Reload the page and try again.");
   }
   ensureBrowserBackend();
+  await assertFunded(held.publicKey);
   const client = chainClient();
   const existing = await client.confidentialBalance(held.publicKey);
   if (existing) {
     return { pvk: viewingKeyFromPoint(existing.viewingPublicKey), tx: null };
   }
 
-  onStep("Funding the testnet account.");
-  await friendbotFund(held.publicKey);
   const addrF = addressToField(TESTNET.contracts.token);
   const keys = deriveKeys(BigInt(held.sk), addrF);
   const prover = proverFromArtifact(registerCircuit, { zk: false });
@@ -47,7 +47,7 @@ export async function registerHeldAccount(
     const { proof } = await prover.prove(witness.inputs);
     const result = await submitRegister(
       client,
-      keypairSigner(held.secret, TESTNET.passphrase),
+      walletSigner(held.publicKey),
       held.publicKey,
       TESTNET.auditorId,
       witness,
@@ -65,17 +65,18 @@ export async function readRegisteredViewingKey(account: string): Promise<Viewing
   return viewingKeyFromPoint(onChain.viewingPublicKey);
 }
 
+export async function assertFunded(publicKey: string): Promise<void> {
+  try {
+    await new rpc.Server(TESTNET.rpcUrl).getAccount(publicKey);
+  } catch {
+    throw new Error("This wallet needs a balance before it can join.");
+  }
+}
+
 function chainClient(): ChainClient {
   return new ChainClient({
     rpcUrl: TESTNET.rpcUrl,
     networkPassphrase: TESTNET.passphrase,
     contracts: TESTNET.contracts,
   });
-}
-
-async function friendbotFund(publicKey: string): Promise<void> {
-  const response = await fetch(`${TESTNET.friendbot}/?addr=${encodeURIComponent(publicKey)}`);
-  if (!response.ok && response.status !== 400) {
-    throw new Error(`Friendbot failed for ${publicKey}: ${response.status}`);
-  }
 }

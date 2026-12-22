@@ -15,7 +15,7 @@ export type Person = {
 
 export type HeldKey = {
   publicKey: string;
-  secret: string;
+  secret?: string;
   sk: string;
 };
 

@@ -3,7 +3,6 @@ import {
   Address,
   BASE_FEE,
   Contract,
-  Keypair,
   TransactionBuilder,
   nativeToScVal,
   rpc,
@@ -74,21 +73,22 @@ async function readCall(contractId: string, source: string, method: string, args
 
 async function writeCall(
   contractId: string,
-  secret: string,
+  source: string,
+  sign: (txXdr: string) => Promise<string>,
   method: string,
   args: xdr.ScVal[],
 ): Promise<{ hash: string; value: unknown }> {
   const rpcServer = server();
-  const keys = Keypair.fromSecret(secret);
-  const account = await rpcServer.getAccount(keys.publicKey());
+  const account = await rpcServer.getAccount(source);
   const contract = new Contract(contractId);
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: TESTNET.passphrase })
     .addOperation(contract.call(method, ...args))
     .setTimeout(30)
     .build();
   const prepared = await rpcServer.prepareTransaction(tx);
-  prepared.sign(keys);
-  const sent = await rpcServer.sendTransaction(prepared);
+  const signedXdr = await sign(prepared.toXDR());
+  const signed = TransactionBuilder.fromXDR(signedXdr, TESTNET.passphrase);
+  const sent = await rpcServer.sendTransaction(signed);
   if (sent.status === "ERROR") {
     throw new Error(`${method} was rejected by the RPC`);
   }
@@ -104,13 +104,13 @@ async function writeCall(
 
 export async function openRun(opts: {
   contractId: string;
-  employerSecret: string;
   employerPublic: string;
+  sign: (txXdr: string) => Promise<string>;
   period: string;
   lineIds: Uint8Array[];
   commitments: Uint8Array[];
 }): Promise<{ runId: number; hash: string }> {
-  const result = await writeCall(opts.contractId, opts.employerSecret, "open_run", [
+  const result = await writeCall(opts.contractId, opts.employerPublic, opts.sign, "open_run", [
     new Address(opts.employerPublic).toScVal(),
     nativeToScVal(opts.period, { type: "string" }),
     bytesVec(opts.lineIds),
@@ -125,13 +125,13 @@ export async function openRun(opts: {
 
 export async function markPaid(opts: {
   contractId: string;
-  employerSecret: string;
   employerPublic: string;
+  sign: (txXdr: string) => Promise<string>;
   runId: number;
   lineId: Uint8Array;
   transferTx: string;
 }): Promise<string> {
-  const result = await writeCall(opts.contractId, opts.employerSecret, "mark_paid", [
+  const result = await writeCall(opts.contractId, opts.employerPublic, opts.sign, "mark_paid", [
     new Address(opts.employerPublic).toScVal(),
     nativeToScVal(opts.runId, { type: "u32" }),
     bytesVal(opts.lineId),

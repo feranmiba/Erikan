@@ -1,16 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="#E4EDF2"/>
-  <rect x="72" y="72" width="1056" height="486" fill="#F4F8FA"/>
-  <text x="120" y="210" fill="#0E1C24" font-family="Georgia, serif" font-size="84">EriKan</text>
-  <text x="120" y="290" fill="#2F4654" font-family="Gill Sans, sans-serif" font-size="32">A pay clerk’s book. A line is paid once.</text>
-  <path d="M122 318c48-18 86 22 132-8 28-18 62 16 118-6" fill="none" stroke="#0A5C6E" stroke-width="6" stroke-linecap="round"/>
-  <text x="120" y="420" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Chioma Eze</text>
-  <text x="420" y="420" fill="#2F4654" font-family="Gill Sans, sans-serif" font-size="28">Nurse</text>
-  <path d="M760 412c10-4 14 10 24-14 6-12 14-16 30-6" fill="none" stroke="#0A5C6E" stroke-width="4" stroke-linecap="round"/>
-  <text x="808" y="420" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Paid</text>
-  <line x1="120" y1="448" x2="1080" y2="448" stroke="#B7C9D4" stroke-width="2"/>
-  <text x="120" y="500" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Ibrahim Musa</text>
-  <text x="420" y="500" fill="#2F4654" font-family="Gill Sans, sans-serif" font-size="28">Guard</text>
-  <path d="M760 492c10-4 14 10 24-14 6-12 14-16 30-6" fill="none" stroke="#0A5C6E" stroke-width="4" stroke-linecap="round"/>
-  <text x="808" y="500" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Paid</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="canvas" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070E14" />
+      <stop offset="100%" stop-color="#0E1E28" />
+    </linearGradient>
+    <linearGradient id="emblem" x1="120" y1="120" x2="240" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#084C56" />
+      <stop offset="55%" stop-color="#0B6E78" />
+      <stop offset="100%" stop-color="#0F9D9A" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#canvas)" />
+  <rect x="64" y="64" width="1072" height="502" rx="28" fill="#0E1922" stroke="#1E3342" stroke-width="2" />
+  <g transform="translate(120, 128) scale(2.1)">
+    <rect x="2" y="2" width="44" height="44" rx="13" fill="url(#emblem)" />
+    <rect x="3" y="3" width="42" height="42" rx="12" stroke="#99F6E4" stroke-opacity="0.7" stroke-width="1.25" />
+    <path d="M9.5 22.5C13.6 15.8 18.6 13 24 13C29.4 13 34.4 15.8 38.5 22.5C34.4 29.2 29.4 32 24 32C18.6 32 13.6 29.2 9.5 22.5Z" stroke="#E6FFFA" stroke-width="2.1" stroke-linejoin="round" />
+    <path d="M24 15.6L25.85 20.65L30.9 22.5L25.85 24.35L24 29.4L22.15 24.35L17.1 22.5L22.15 20.65L24 15.6Z" fill="#FFFFFF" />
+    <path d="M15.5 36.5H32.5" stroke="#99F6E4" stroke-width="2.2" stroke-linecap="round" />
+    <circle cx="24" cy="36.5" r="2.1" fill="#FFFFFF" />
+  </g>
+  <text x="248" y="198" fill="#EBF3F7" font-family="Georgia, serif" font-size="78" font-weight="600">Eri<tspan fill="#4FD1C5">Kan</tspan></text>
+  <text x="250" y="236" fill="#8FA9BA" font-family="system-ui, sans-serif" font-size="24" letter-spacing="1">Ẹ̀RÍ KAN · ONE PROOF · STELLAR CONFIDENTIAL PAYROLL</text>
+  <text x="120" y="330" fill="#EBF3F7" font-family="Georgia, serif" font-size="40">Pay every person on Stellar. Paid once.</text>
+  <text x="120" y="385" fill="#8FA9BA" font-family="system-ui, sans-serif" font-size="26">Each person joins with their own keys. A stopped run skips anyone already paid.</text>
+  <rect x="120" y="438" width="230" height="54" rx="27" fill="#0B6E78" />
+  <text x="155" y="472" fill="#F8FCFD" font-family="system-ui, sans-serif" font-size="22" font-weight="600">Idempotent Guard</text>
+  <rect x="372" y="438" width="210" height="54" rx="27" fill="#152532" stroke="#1E3342" stroke-width="1.5" />
+  <text x="412" y="472" fill="#4FD1C5" font-family="system-ui, sans-serif" font-size="22" font-weight="600">Own Keys</text>
+  <rect x="604" y="438" width="236" height="54" rx="27" fill="#152532" stroke="#1E3342" stroke-width="1.5" />
+  <text x="640" y="472" fill="#4FD1C5" font-family="system-ui, sans-serif" font-size="22" font-weight="600">Dual-Key Views</text>
 </svg>

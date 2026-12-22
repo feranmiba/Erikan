@@ -6,13 +6,32 @@
     <title>EriKan</title>
     <meta
       name="description"
-      content="A testnet pay book. The employer writes the staff list, each person joins with their own key, and a stopped run continues without paying anyone twice."
+      content="A pay book. The employer writes the staff list, each person joins with their own wallet, and a stopped run continues without paying anyone twice."
     />
-    <meta name="theme-color" content="#E4EDF2" />
+    <meta name="theme-color" content="#f4f7fa" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("paybook.theme.v1");
+          var theme =
+            saved === "light" || saved === "dark"
+              ? saved
+              : window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light";
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.classList.toggle("dark", theme === "dark");
+          document.documentElement.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", theme === "dark" ? "#070e14" : "#f4f7fa");
+        } catch (e) {}
+      })();
+    </script>
     <meta property="og:title" content="EriKan" />
     <meta
       property="og:description"
-      content="A testnet pay book. The employer writes the staff list, each person joins with their own key, and a stopped run continues without paying anyone twice."
+      content="A pay book. The employer writes the staff list, each person joins with their own wallet, and a stopped run continues without paying anyone twice."
     />
     <meta property="og:image" content="%BASE_URL%og.svg" />
     <link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml" />
@@ -26,6 +45,6 @@
   </head>
   <body>
     <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

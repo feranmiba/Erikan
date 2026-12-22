@@ -9,8 +9,29 @@ export function createHeldKey(): HeldKey {
   return {
     publicKey: pair.publicKey(),
     secret: pair.secret(),
-    sk: randomScalar().toString(),
+    sk: createViewingSecret(),
   };
+}
+
+export function createViewingSecret(): string {
+  return randomScalar().toString();
+}
+
+const EMPLOYER_KEY = "paybook.employer.v1";
+
+export function employerViewingSecret(publicKey: string): string {
+  try {
+    const raw = localStorage.getItem(EMPLOYER_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { publicKey?: string; sk?: string };
+      if (parsed.publicKey === publicKey && parsed.sk) return parsed.sk;
+    }
+  } catch {
+    // A missing or broken record just means this wallet needs a new viewing key.
+  }
+  const sk = createViewingSecret();
+  localStorage.setItem(EMPLOYER_KEY, JSON.stringify({ publicKey, sk }));
+  return sk;
 }
 
 function randomScalar(): bigint {

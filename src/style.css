@@ -30,6 +30,26 @@
   --space-9: 6rem;
   --page: 90rem;
   --measure: 65ch;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --text: #e8f0f4;
+  --text-muted: #b7c9d4;
+  --bg: #101c24;
+  --surface: #1a2c38;
+  --surface-recessed: #15242e;
+  --ink-surface: #243844;
+  --ink-text: #f4f8fa;
+  --ink-muted: #c2d5e0;
+  --ink-focus: #8fd0dc;
+  --line: #6d8796;
+  --accent: #8fd0dc;
+  --accent-hover: #a6dbe4;
+  --accent-ink: #0e1c24;
+  --danger: #f0a0ae;
+  --focus: #8fd0dc;
+  color-scheme: dark;
 }
 
 *,
@@ -117,6 +137,25 @@ summary {
   justify-content: space-between;
   gap: var(--space-5);
   margin-bottom: var(--space-7);
+}
+
+.mast-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.theme-toggle {
+  text-decoration: none;
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.theme-toggle:hover {
+  border-color: var(--text-muted);
+  text-decoration: none;
 }
 
 .word {
@@ -986,8 +1025,9 @@ button.is-busy:disabled:hover {
 }
 
 .home-cta .primary:hover {
-  background: var(--surface-recessed);
-  border-color: var(--surface-recessed);
+  background: var(--ink-muted);
+  border-color: var(--ink-muted);
+  color: var(--ink-surface);
 }
 
 .home-cta-secondary {
@@ -1050,6 +1090,11 @@ button.is-busy:disabled:hover {
     gap: var(--space-3);
   }
 
+  .mast-tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .ledger-head {
     position: absolute;
     width: 1px;
@@ -1084,9 +1129,51 @@ button.is-busy:disabled:hover {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  html,
+  body,
+  .surface,
+  .home-cta,
+  input,
+  select,
+  textarea,
+  button,
+  .button,
+  .theme-toggle {
+    transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease;
+  }
+
   .home-view-stage,
   #content.is-entering {
     animation: arrive 220ms ease;
+  }
+
+  #content.is-entering .home-page > * {
+    animation: arrive 320ms ease both;
+  }
+
+  #content.is-entering .home-page > *:nth-child(2) {
+    animation-delay: 50ms;
+  }
+
+  #content.is-entering .home-page > *:nth-child(3) {
+    animation-delay: 100ms;
+  }
+
+  #content.is-entering .home-page > *:nth-child(4) {
+    animation-delay: 150ms;
+  }
+
+  #content.is-entering .home-page > *:nth-child(5) {
+    animation-delay: 200ms;
+  }
+
+  #content.is-entering .layout > *,
+  #content.is-entering .how-block {
+    animation: arrive 280ms ease both;
+  }
+
+  #content.is-entering .layout > *:nth-child(2) {
+    animation-delay: 60ms;
   }
 
   #content.is-entering .tick svg path {
@@ -1097,7 +1184,38 @@ button.is-busy:disabled:hover {
     animation: draw 280ms ease;
   }
 
-  .primary:hover {
+  .nav a,
+  .foot-list a,
+  .home-step-link,
+  .person,
+  .specimen,
+  .chain-line,
+  .home-guarantee,
+  .home-step {
+    transition: transform 180ms ease, color 180ms ease, background-color 180ms ease;
+  }
+
+  .nav a:hover,
+  .foot-list a:hover,
+  .home-step-link:hover {
+    transform: translateY(-1px);
+  }
+
+  .person:hover,
+  .specimen:hover,
+  .chain-line:hover,
+  .home-guarantee:hover {
+    transform: translateX(4px);
+  }
+
+  .home-step:hover,
+  .home-ledger-panel:hover,
+  .home-showcase-panel:hover {
+    transform: translateY(-2px);
+  }
+
+  .primary:hover,
+  .theme-toggle:hover {
     transform: translateY(-1px);
   }
 }
@@ -1106,13 +1224,27 @@ button.is-busy:disabled:hover {
   .person.is-new,
   #content.is-entering,
   #content.is-entering .tick svg path,
-  #content.is-entering .mark path {
+  #content.is-entering .mark path,
+  #content.is-entering .home-page > *,
+  #content.is-entering .layout > *,
+  #content.is-entering .how-block {
     animation: none;
   }
 
   button:active,
   .button:active,
-  .primary:hover {
+  .primary:hover,
+  .theme-toggle:hover,
+  .nav a:hover,
+  .foot-list a:hover,
+  .home-step-link:hover,
+  .person:hover,
+  .specimen:hover,
+  .chain-line:hover,
+  .home-guarantee:hover,
+  .home-step:hover,
+  .home-ledger-panel:hover,
+  .home-showcase-panel:hover {
     transform: none;
   }
 }

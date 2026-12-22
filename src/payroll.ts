@@ -1,5 +1,4 @@
 import "./buffer";
-import { Keypair } from "@stellar/stellar-sdk";
 import {
   ChainClient,
   MemoryStore,
@@ -10,19 +9,21 @@ import {
   deriveKeys,
   fetchEvents,
   Grumpkin,
-  keypairSigner,
   proverFromArtifact,
-  randomScalar,
   submitDeposit,
   submitMerge,
   submitRegister,
   submitTransfer,
+  type Signer,
   type TransferEvent,
 } from "stellar-confidential-token-sdk";
 import registerCircuit from "stellar-confidential-token-sdk/circuits/register.json";
 import transferCircuit from "stellar-confidential-token-sdk/circuits/transfer.json";
 import { ensureBrowserBackend } from "./bb-loader";
 import { TESTNET } from "./deployments";
+import { employerViewingSecret } from "./keys";
+import { assertFunded } from "./register-account";
+import { walletSigner } from "./wallet";
 import {
   amountCommitment,
   lineId,
@@ -59,11 +60,11 @@ export type PayrollPerson = {
 
 export type PayrollInput = {
   period: string;
+  employer: string;
   people: PayrollPerson[];
 };
 
 type KeyPair = ReturnType<typeof deriveKeys>;
-type Signer = ReturnType<typeof keypairSigner>;
 
 export async function runPayroll(
   input: PayrollInput,
@@ -86,8 +87,8 @@ export async function runPayroll(
 
   try {
     let run = loadVisitorRun();
-    if (run && !sameStaff(run, input)) {
-      onEvent({ kind: "step", text: "The staff list changed, so this is a new run." });
+    if (run && (!sameStaff(run, input) || run.employer.publicKey !== input.employer)) {
+      onEvent({ kind: "step", text: "The staff list or the employer wallet changed, so this is a new run." });
       run = null;
     }
     if (!run) {
@@ -103,7 +104,7 @@ export async function runPayroll(
     onEvent({ kind: "step", text: "Checking confidential accounts." });
     await registerIfNeeded(client, registerProver, run.employer, employerKeys, onEvent);
     for (const employee of run.employees) {
-      await registerEmployeeIfNeeded(client, registerProver, employee, addrF, onEvent);
+      await registerEmployeeIfNeeded(client, employee, onEvent);
     }
 
     onEvent({ kind: "step", text: "Opening the contract run if needed." });
@@ -182,7 +183,7 @@ export async function runPayroll(
     }
     if (employerState.spendable.v < needed) {
       const shortfall = needed - employerState.spendable.v;
-      onEvent({ kind: "step", text: "Depositing testnet funds for the unpaid lines." });
+      onEvent({ kind: "step", text: "Depositing funds for the unpaid lines." });
       await submitDeposit(
         client,
         signerFor(run.employer),
@@ -264,14 +265,15 @@ async function createRun(
   addrF: bigint,
   onEvent: (event: PayrollEvent) => void,
 ): Promise<VisitorRun> {
-  const employer = newParty("Employer");
-  await friendbotFund(employer.publicKey);
+  await assertFunded(input.employer);
+  const employer: RunParty = {
+    name: "Employer",
+    publicKey: input.employer,
+    sk: employerViewingSecret(input.employer),
+  };
   const employees: RunEmployee[] = [];
   for (const person of input.people) {
-    if (person.secret && person.account !== Keypair.fromSecret(person.secret).publicKey()) {
-      throw new Error(`${person.name}’s key does not match the account in the book.`);
-    }
-    if (person.secret) await friendbotFund(person.account);
+    await assertFunded(person.account);
     onEvent({ kind: "step", text: `${person.name} is using their own account.` });
     const pvk = personPvk(person, addrF);
     employees.push({
@@ -292,23 +294,6 @@ async function createRun(
   saveVisitorRun(run);
   onEvent({ kind: "step", text: `Employer account ${employer.publicKey}` });
   return run;
-}
-
-function newParty(name: string): RunParty {
-  const keys = Keypair.random();
-  return {
-    name,
-    publicKey: keys.publicKey(),
-    secret: keys.secret(),
-    sk: randomScalar().toString(),
-  };
-}
-
-async function friendbotFund(publicKey: string): Promise<void> {
-  const response = await fetch(`${TESTNET.friendbot}/?addr=${encodeURIComponent(publicKey)}`);
-  if (!response.ok && response.status !== 400) {
-    throw new Error(`Friendbot failed for ${publicKey}: ${response.status}`);
-  }
 }
 
 function keysFor(party: RunParty, addrF: bigint): KeyPair {
@@ -334,9 +319,7 @@ function employeePvk(employee: RunEmployee, addrF: bigint) {
 
 async function registerEmployeeIfNeeded(
   client: ChainClient,
-  prover: ReturnType<typeof proverFromArtifact>,
   employee: RunEmployee,
-  addrF: bigint,
   onEvent: (event: PayrollEvent) => void,
 ): Promise<void> {
   if (await client.isRegistered(employee.publicKey)) {
@@ -348,33 +331,11 @@ async function registerEmployeeIfNeeded(
     });
     return;
   }
-  if (!employee.secret || !employee.sk) {
-    throw new Error(`${employee.name} has not finished Join on their computer.`);
-  }
-  await registerIfNeeded(
-    client,
-    prover,
-    {
-      name: employee.name,
-      publicKey: employee.publicKey,
-      secret: employee.secret,
-      sk: employee.sk,
-    },
-    keysFor(
-      {
-        name: employee.name,
-        publicKey: employee.publicKey,
-        secret: employee.secret,
-        sk: employee.sk,
-      },
-      addrF,
-    ),
-    onEvent,
-  );
+  throw new Error(`${employee.name} has not finished Join with their wallet.`);
 }
 
 function signerFor(party: RunParty): Signer {
-  return keypairSigner(party.secret, TESTNET.passphrase);
+  return walletSigner(party.publicKey);
 }
 
 async function registerIfNeeded(
@@ -427,8 +388,8 @@ async function ensureContractRun(run: VisitorRun, onEvent: (event: PayrollEvent)
   }
   const opened = await openRun({
     contractId: TESTNET.paybookContractId,
-    employerSecret: run.employer.secret,
     employerPublic: run.employer.publicKey,
+    sign: (txXdr) => signerFor(run.employer).sign(txXdr),
     period: run.period,
     lineIds,
     commitments,
@@ -461,8 +422,8 @@ async function markPaidIfNeeded(
   }
   const hash = await markPaid({
     contractId: TESTNET.paybookContractId,
-    employerSecret: run.employer.secret,
     employerPublic: run.employer.publicKey,
+    sign: (txXdr) => signerFor(run.employer).sign(txXdr),
     runId: run.contractRunId,
     lineId: await employeeLineId(run, employee),
     transferTx: employee.transferTx,

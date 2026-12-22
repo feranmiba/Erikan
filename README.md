@@ -11,12 +11,12 @@ This is a **testnet prototype**. On-chain proofs from the confidential-token lib
 EriKan keeps a staff list for one pay period and pays the unpaid lines on Stellar testnet.
 
 - The employer writes each person’s name, work, and amount.
-- Each person creates their own keys. The book keeps the public account. The join record has no secret.
-- **Run payroll** funds a testnet employer in that browser, registers accounts that are not registered yet, pays each unpaid line, and marks the line paid on the EriKan run contract.
+- Each person connects their Freighter wallet and joins. The book keeps the public account. The join record has no secret.
+- **Run payroll** asks the employer’s Freighter wallet to sign, pays each unpaid line, and marks the line paid on the EriKan run contract.
 - A second press skips anyone already paid.
 - After a run in that browser, **Auditor** opens every amount. **Payslip** opens only the amount for a key held on that computer.
 
-The staff list, keys, and employer secret stay in the browser that holds them. Amounts from a browser run are not published on the site.
+The staff list and viewing keys stay in the browser that holds them. Wallet secrets stay in Freighter. Amounts from a browser run are not published on the site.
 
 ## Who it is for
 
@@ -26,18 +26,18 @@ A judge can try the whole path on the live site. Cloning the repo is optional.
 
 ## How to run
 
-Judges can use the live app. No clone, wallet, or secret is required.
+Judges can use the live app with Freighter. No clone or secret is required.
 
 1. Open [erikan.vercel.app](https://erikan.vercel.app/). If this browser already has a book from an earlier visit, open **Settings** and clear it first.
 2. On **Book**, name the period and add two people. Use small whole amounts, such as `1` and `2`.
-3. Join each person. On one computer, open **Join**, pick the line, and press **Create my keys**. For a second computer, copy that person’s invite from **Book**, open it there, press **Create my keys**, and paste the join record back into the employer’s book.
-4. On **Run**, press **Run payroll**. The page shows one live status sentence. Each paid line updates in place and links to Stellar testnet. The first run can take a few minutes while the browser builds proofs.
+3. Join each person. On one computer, open **Join**, pick the line, enter the wallet, connect Freighter, and press **Join with this wallet**. For a second computer, copy that person’s invite from **Book**, open it there, connect that person’s wallet, and paste the join record back into the employer’s book.
+4. On **Run**, connect the employer wallet and press **Run payroll**. Freighter asks the employer to sign. The page shows one live status sentence. Each paid line updates in place and links to the transfer. The first run can take a few minutes while the browser builds proofs.
 5. Press **Run payroll** again. Anyone already paid is skipped.
 6. Open **Auditor** to read every amount from that run. Open **Payslip** on a computer that holds a person’s key.
 
 If a line has not joined, **Run payroll** stops and names that person.
 
-The first run creates a Friendbot-funded testnet employer in the browser that holds the book. That account is not a Freighter wallet. Join does not take a pasted Freighter address, because register needs the Stellar secret and the confidential viewing key.
+The employer pays from the connected Freighter wallet. Each employee enters and connects their own wallet when they join. EriKan uses the Stellar SDK to read accounts and submit the signed transactions. Freighter keeps the secret and signs.
 
 To run the same site locally, use Node 22:
 
@@ -157,7 +157,7 @@ Accounts, line salts, and secrets are written to `.pay-run/` and are not part of
 - On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.
 - The run contract cannot see a confidential transfer. It only stores the employer’s mark after the run has checked the chain.
 - Staff names in the December run are demo values. The amounts are not published on the site. The accounts and transaction hashes are real testnet records.
-- Each person can join from their own computer. The employer still pays from a Friendbot-funded testnet account in the browser that holds the book.
-- The employer payer is a testnet account created for the run, funded by Friendbot. It is not the employer’s Freighter wallet.
+- Each person joins from their own computer by connecting their Freighter wallet.
+- The employer pays from the connected Freighter wallet. The book does not hold that wallet’s secret.
 - The employer still uses the published demo auditor key, auditor 0 on the shared testnet token.
 - There is no second approver. One employer browser holds the book and starts the run.

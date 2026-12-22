@@ -14,6 +14,7 @@ import {
 } from "./store";
 import { clearVisitorRun, loadVisitorRun, publicRun } from "./run-store";
 import { decodeInvite, inviteUrl, loadLocalInvite, parseJoinRecord, saveLocalInvite, type JoinInvite } from "./invite";
+import { currentTheme, initTheme, toggleTheme } from "./theme";
 
 type Route =
   | "home"
@@ -108,6 +109,7 @@ window.addEventListener("hashchange", () => {
   }
 });
 
+initTheme();
 render();
 void loadChainRun();
 
@@ -233,8 +235,29 @@ function masthead(): HTMLElement {
     navLink("#/auditor", "Auditor", route === "auditor"),
     navLink("#/payslip", "Payslip", route === "payslip"),
   );
-  header.append(home, nav);
+  const tools = el("div", "mast-tools");
+  tools.append(nav, themeToggle());
+  header.append(home, tools);
   return header;
+}
+
+function themeToggle(): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "theme-toggle";
+  syncThemeButton(button);
+  button.addEventListener("click", () => {
+    toggleTheme();
+    syncThemeButton(button);
+  });
+  return button;
+}
+
+function syncThemeButton(button: HTMLButtonElement): void {
+  const dark = currentTheme() === "dark";
+  button.textContent = dark ? "Light" : "Dark";
+  button.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+  button.setAttribute("aria-pressed", dark ? "true" : "false");
 }
 
 function navLink(href: string, label: string, current: boolean): HTMLAnchorElement {
@@ -1212,6 +1235,7 @@ async function startPayroll(): Promise<void> {
     await runPayroll(
       {
         period: book.period,
+        employer: localStorage.getItem("paybook.wallet.v1") || "",
         people: book.people.map((person) => {
           if (!person.account) throw new Error(`${person.name} has not joined yet.`);
           const held = keys[person.id];
