@@ -2,50 +2,80 @@
 
 A testnet pay book for Stellar. An employer writes a staff list. Each person joins with their own keys. A run that stops can continue, and a line already paid is skipped. EriKan is the name for that rule: each line is paid once.
 
-Live app: [erikan.vercel.app](https://erikan.vercel.app/). Source: [github.com/feranmiba/Erikan](https://github.com/feranmiba/Erikan). Built for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit). Testnet prototype. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this project does not claim that salaries are private on-chain. See [Privacy on Stellar](https://developers.stellar.org/docs/build/apps/privacy).
+Live app: [erikan.vercel.app](https://erikan.vercel.app/). Source: [github.com/feranmiba/Erikan](https://github.com/feranmiba/Erikan). Built for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit).
+
+This is a **testnet prototype**. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this project does not claim that salaries are private on-chain. See [Privacy on Stellar](https://developers.stellar.org/docs/build/apps/privacy).
+
+## What it does
+
+EriKan keeps a staff list for one pay period and pays the unpaid lines on Stellar testnet.
+
+- The employer writes each person’s name, work, and amount.
+- Each person creates their own keys. The book keeps the public account. The join record has no secret.
+- **Run payroll** funds a testnet employer in that browser, registers accounts that are not registered yet, pays each unpaid line, and marks the line paid on the EriKan run contract.
+- A second press skips anyone already paid.
+- After a run in that browser, **Auditor** opens every amount. **Payslip** opens only the amount for a key held on that computer.
+
+The staff list, keys, and employer secret stay in the browser that holds them. Amounts from a browser run are not published on the site.
 
 ## Who it is for
 
-An employer who needs to pay several people and resume a failed run without paying anyone twice.
+An employer who needs to pay several people, let each person hold their own keys, and resume a failed run without paying anyone twice.
 
-## How to try it
+A judge can try the whole path on the live site. Cloning the repo is optional.
 
-Open [erikan.vercel.app](https://erikan.vercel.app/). Book, Join, Run payroll, Auditor, and Payslip work in that browser. You do not need to clone this repo.
+## How to run
 
-To run the site locally:
+Judges can use the live app. No clone, wallet, or secret is required.
+
+1. Open [erikan.vercel.app](https://erikan.vercel.app/). If this browser already has a book from an earlier visit, open **Settings** and clear it first.
+2. On **Book**, name the period and add two people. Use small whole amounts, such as `1` and `2`.
+3. Join each person. On one computer, open **Join**, pick the line, and press **Create my keys**. For a second computer, copy that person’s invite from **Book**, open it there, press **Create my keys**, and paste the join record back into the employer’s book.
+4. On **Run**, press **Run payroll**. The page shows one live status sentence. Each paid line updates in place and links to Stellar testnet. The first run can take a few minutes while the browser builds proofs.
+5. Press **Run payroll** again. Anyone already paid is skipped.
+6. Open **Auditor** to read every amount from that run. Open **Payslip** on a computer that holds a person’s key.
+
+If a line has not joined, **Run payroll** stops and names that person.
+
+The first run creates a Friendbot-funded testnet employer in the browser that holds the book. That account is not a Freighter wallet. Join does not take a pasted Freighter address, because register needs the Stellar secret and the confidential viewing key.
+
+To run the same site locally, use Node 22:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173
+Open http://localhost:5173. There are no environment variables and no secrets to set. `npm run dev` copies the browser proving files into `public/vendor/bb` before Vite starts.
 
-Home is the desk for the current period. Book, Join, Run, Auditor, and Payslip are the working pages. A person’s name opens their record. Activity, Settings, How a run works, and Limits are linked in the footer.
+To build and preview the production files:
+
+```bash
+npm run build
+npm run preview
+```
+
+Open http://localhost:4173.
+
+Home is the desk for the current period. An empty book stays empty until someone is added. Book, Join, Run, Auditor, and Payslip are the working pages. A fresh browser with no run of its own sees the December 2026 testnet run on Activity. After a run in that browser, Activity shows that run. Settings, How a run works, and Limits are linked in the footer.
 
 ## How to pay a period
 
 1. On **Book**, name the period and add each person with a name, the work, and a whole amount. The list stays in this browser.
-2. On **Book**, copy an invite link for each person. They open it on their own computer, press **Create my keys**, and send the join record back. Paste that record into the book. The book keeps only the public account. Join does not take a Freighter address.
-3. On **Run**, press **Run payroll**. This browser funds the employer, registers any account that is not registered yet, and pays each unpaid line on Stellar testnet.
-4. Watch the progress list. Each register, payment, and contract mark links to Stellar testnet.
+2. Join each person. Same-computer join is on **Join**. A person on another computer opens their invite, creates keys there, and sends the join record back. Paste that record into the book. The book keeps only the public account.
+3. On **Run**, press **Run payroll**. This browser funds the employer, registers any account that is not registered yet, opens a contract run, and pays each unpaid line on Stellar testnet.
+4. Watch the live status sentence. Each paid line links to its transfer on Stellar testnet.
 5. Press **Run payroll** again. Anyone already paid is skipped.
 6. Open **Auditor** to read every amount from that run. Each person opens **Payslip** on the computer that holds their key.
 
-The first run creates a testnet employer account in this browser, funds it with Friendbot, registers the accounts, opens a contract run, and pays the unpaid lines. The employer secret stays in this browser. It is not a Freighter wallet.
-
-If a line has not joined, **Run payroll** stops and names that person.
-
-The staff list lives in the employer’s browser. Each person holds their keys on the computer where they opened the invite.
-
 ## Demo run
 
-The live app and this repo show the December 2026 testnet run. The staff names are demo values. The amounts are not published on the site. The accounts, transfers, and contract marks are on Stellar testnet and can be opened from the hashes below.
+The December 2026 testnet run is recorded in this repo. A fresh browser with no run of its own also shows it on **Activity**. The staff names are demo values. The amounts are not published on the site. The accounts, transfers, and contract marks are on Stellar testnet and can be opened from the hashes below.
 
 - `public/run.json` has the employer account, staff accounts, transfer hashes, and the contract marks.
 - `deployments/paybook.json` has the EriKan run contract id.
 
-Open Activity on the live app to inspect that run. Secrets from a browser run stay in that browser. The terminal scripts still write secrets to `.pay-run/`, which is not part of the repo.
+Secrets from a browser run stay in that browser. The terminal scripts still write secrets to `.pay-run/`, which is not part of the repo.
 
 ## EriKan contract
 
@@ -66,6 +96,14 @@ stellar contract build
 
 Testnet contract: [`CDIZS6SKLZR4QIX7JU2SNASTVUQUSUVHOZA6AEXOSBBX5PBPW7P7NAG4`](https://lab.stellar.org/r/testnet/contract/CDIZS6SKLZR4QIX7JU2SNASTVUQUSUVHOZA6AEXOSBBX5PBPW7P7NAG4)
 
+Shared testnet token contracts used by the pay run:
+
+| Contract | ID |
+| --- | --- |
+| Token | [`CCHXDQOS5ZULT56HBHTURBGBZEB32A47O25PCPVGWYLDH5RDC6OYJWD5`](https://lab.stellar.org/r/testnet/contract/CCHXDQOS5ZULT56HBHTURBGBZEB32A47O25PCPVGWYLDH5RDC6OYJWD5) |
+| Verifier | [`CCKP6V2F4JAGQKWI6MR6VMD5Q724ZQR54XIF4PVDRQAYMQQ2F34TB2EF`](https://lab.stellar.org/r/testnet/contract/CCKP6V2F4JAGQKWI6MR6VMD5Q724ZQR54XIF4PVDRQAYMQQ2F34TB2EF) |
+| Auditor | [`CA6MTNOC3NGLNYILFKTXLCRJACBENEMO2FF6BYRALJOYIVKV45IWWJYK`](https://lab.stellar.org/r/testnet/contract/CA6MTNOC3NGLNYILFKTXLCRJACBENEMO2FF6BYRALJOYIVKV45IWWJYK) |
+
 | Step | Transaction |
 | --- | --- |
 | Upload wasm | [`dda06d262d07137690c2f684efb43063bfb4ef28e436352f318e7fdc40e15106`](https://stellar.expert/explorer/testnet/tx/dda06d262d07137690c2f684efb43063bfb4ef28e436352f318e7fdc40e15106) |
@@ -79,6 +117,8 @@ Testnet contract: [`CDIZS6SKLZR4QIX7JU2SNASTVUQUSUVHOZA6AEXOSBBX5PBPW7P7NAG4`](h
 The contract tests cover a second mark, the wrong signer, a missing signature, an unknown line, a run that was never opened, duplicate line IDs, and storage lifetime after later ledgers.
 
 ## Command line
+
+The live site is the demo. The terminal scripts are optional.
 
 The confidential-token demo is not committed. Install it once if you want the terminal scripts:
 
@@ -105,10 +145,11 @@ Accounts, line salts, and secrets are written to `.pay-run/` and are not part of
 ## What works now
 
 - Name a period and add people to the book with an amount.
-- Each person can join from their own computer. The staff list keeps the public account only.
+- Each person can join from their own computer, or from the same computer as the book. The staff list keeps the public account only.
 - Run payroll pays unpaid lines from the Run page, and a second press skips anyone already paid.
 - The EriKan contract records hashed line IDs and paid status for the run.
 - After a run in the browser, Auditor opens the amounts. Each employee’s key opens only that employee’s payment. Those amounts are not published on the site.
+- A fresh browser shows the December 2026 testnet run on Activity, with links to the transfers and contract marks. After a run in that browser, Activity shows that run.
 
 ## Limits
 
@@ -119,3 +160,4 @@ Accounts, line salts, and secrets are written to `.pay-run/` and are not part of
 - Each person can join from their own computer. The employer still pays from a Friendbot-funded testnet account in the browser that holds the book.
 - The employer payer is a testnet account created for the run, funded by Friendbot. It is not the employer’s Freighter wallet.
 - The employer still uses the published demo auditor key, auditor 0 on the shared testnet token.
+- There is no second approver. One employer browser holds the book and starts the run.
