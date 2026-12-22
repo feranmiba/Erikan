@@ -4,14 +4,15 @@
   <text x="120" y="210" fill="#0E1C24" font-family="Georgia, serif" font-size="84">EriKan</text>
   <text x="120" y="290" fill="#2F4654" font-family="Gill Sans, sans-serif" font-size="32">A pay clerk’s book. A line is paid once.</text>
   <path d="M122 318c48-18 86 22 132-8 28-18 62 16 118-6" fill="none" stroke="#0A5C6E" stroke-width="6" stroke-linecap="round"/>
-  <text x="120" y="420" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Amina Yusuf</text>
-  <text x="420" y="420" fill="#2F4654" font-family="Gill Sans, sans-serif" font-size="28">Clerk</text>
-  <text x="620" y="420" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">200</text>
+  <text x="120" y="420" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Chioma Eze</text>
+  <text x="420" y="420" fill="#2F4654" font-family="Gill Sans, sans-serif" font-size="28">Nurse</text>
+  <text x="620" y="420" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">250</text>
   <path d="M760 412c10-4 14 10 24-14 6-12 14-16 30-6" fill="none" stroke="#0A5C6E" stroke-width="4" stroke-linecap="round"/>
   <text x="808" y="420" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Paid</text>
   <line x1="120" y1="448" x2="1080" y2="448" stroke="#B7C9D4" stroke-width="2"/>
-  <text x="120" y="500" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Chinedu Okoro</text>
+  <text x="120" y="500" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Ibrahim Musa</text>
   <text x="420" y="500" fill="#2F4654" font-family="Gill Sans, sans-serif" font-size="28">Guard</text>
-  <text x="620" y="500" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">180</text>
-  <text x="760" y="500" fill="#2F4654" font-family="Gill Sans, sans-serif" font-size="28">Not paid</text>
+  <text x="620" y="500" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">150</text>
+  <path d="M760 492c10-4 14 10 24-14 6-12 14-16 30-6" fill="none" stroke="#0A5C6E" stroke-width="4" stroke-linecap="round"/>
+  <text x="808" y="500" fill="#0E1C24" font-family="Gill Sans, sans-serif" font-size="28">Paid</text>
 </svg>

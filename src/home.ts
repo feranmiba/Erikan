@@ -17,12 +17,16 @@ export type HomeViews = {
 export type HomeChainRun = {
   period: string;
   employer: string;
+  contractId?: string | null;
+  contractRunId?: number | null;
+  openRunTx?: string | null;
   employees: Array<{
     name: string;
     work: string;
     account: string;
     amount: string;
     transferTx: string | null;
+    markPaidTx?: string | null;
   }>;
 };
 
@@ -95,7 +99,9 @@ function heroSection(props: HomePageProps): HTMLElement {
   periodLine.textContent =
     props.people.length > 0
       ? `Active period in this browser: ${props.period}`
-      : `Current period: ${props.period}`;
+      : props.chainRun
+        ? `Verified testnet run: ${props.chainRun.period}`
+        : `Current period: ${props.period}`;
   deskMeta.append(periodLine, props.renderFacts(props.people));
 
   copy.append(heading, lede, actions, deskMeta);
@@ -115,11 +121,11 @@ function heroSection(props: HomePageProps): HTMLElement {
     panelHead.append(panelTitle, panelCaption);
     ledgerPanel.append(panelHead, props.renderLedger(props.people, false));
   } else if (props.chainRun && props.chainRun.employees.length > 0) {
-    panelTitle.textContent = `Latest testnet run: ${props.chainRun.period}`;
+    panelTitle.textContent = `${props.chainRun.period} on Stellar testnet`;
     const paidCount = props.chainRun.employees.filter((emp) => emp.transferTx).length;
-    panelCaption.textContent = `Paid ${paidCount} of ${props.chainRun.employees.length} people on Stellar testnet. Your local book is empty, so this specimen shows the last completed run.`;
+    panelCaption.textContent = `Paid ${paidCount} of ${props.chainRun.employees.length} people. Names and amounts are the demo staff list. Each account and Paid link opens on testnet.`;
     panelHead.append(panelTitle, panelCaption);
-    ledgerPanel.append(panelHead, specimenLedger(props.chainRun, props.clerkMark));
+    ledgerPanel.append(panelHead, specimenLedger(props.chainRun, props.clerkMark), chainProof(props.chainRun));
 
     const panelFoot = el("div", "home-panel-foot");
     const startLink = document.createElement("a");
@@ -178,6 +184,17 @@ function specimenLedger(run: HomeChainRun, clerkMark: () => SVGSVGElement): HTML
     amountText.textContent = employee.amount;
     amount.append(amountLabel, amountText);
 
+    const account = el("p", "account");
+    const accountLabel = el("span");
+    accountLabel.dataset.label = "Account";
+    accountLabel.textContent = "Account";
+    const accountLink = document.createElement("a");
+    accountLink.href = `https://stellar.expert/explorer/testnet/account/${employee.account}`;
+    accountLink.target = "_blank";
+    accountLink.rel = "noreferrer";
+    accountLink.textContent = employee.account;
+    account.append(accountLabel, accountLink);
+
     const status = el("p", employee.transferTx ? "status status-paid" : "status");
     const statusLabel = el("span");
     statusLabel.dataset.label = "Payment";
@@ -195,11 +212,45 @@ function specimenLedger(run: HomeChainRun, clerkMark: () => SVGSVGElement): HTML
       status.append(statusLabel, statusText);
     }
 
-    row.append(name, work, amount, status);
+    row.append(name, work, amount, account, status);
     wrap.append(row);
   }
 
   return wrap;
+}
+
+function chainProof(run: HomeChainRun): HTMLElement {
+  const proof = el("div", "home-chain-proof");
+  const employer = el("p", "quiet");
+  const employerLink = document.createElement("a");
+  employerLink.href = `https://stellar.expert/explorer/testnet/account/${run.employer}`;
+  employerLink.target = "_blank";
+  employerLink.rel = "noreferrer";
+  employerLink.textContent = run.employer;
+  employer.append(document.createTextNode("Employer "), employerLink);
+  proof.append(employer);
+
+  if (run.contractId) {
+    const contract = el("p", "quiet");
+    const contractLink = document.createElement("a");
+    contractLink.href = `https://lab.stellar.org/r/testnet/contract/${run.contractId}`;
+    contractLink.target = "_blank";
+    contractLink.rel = "noreferrer";
+    contractLink.textContent = run.contractId;
+    contract.append(document.createTextNode("Contract "), contractLink);
+    proof.append(contract);
+  }
+  if (run.openRunTx) {
+    const opened = el("p", "quiet");
+    const openLink = document.createElement("a");
+    openLink.href = `https://stellar.expert/explorer/testnet/tx/${run.openRunTx}`;
+    openLink.target = "_blank";
+    openLink.rel = "noreferrer";
+    openLink.textContent = run.openRunTx;
+    opened.append(document.createTextNode("Open run "), openLink);
+    proof.append(opened);
+  }
+  return proof;
 }
 
 function workflowSection(): HTMLElement {
@@ -286,7 +337,7 @@ function visibilityShowcaseSection(props: HomePageProps): HTMLElement {
   heading.textContent = "One on-chain run, two different views";
   const body = el("p", "home-section-intro");
   body.textContent =
-    "Switch between the auditor view and each employee’s payslip to see what each key opens in this testnet run. On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.";
+    "Switch between the auditor view and each employee’s payslip to see what each key opens in this testnet run. Names and amounts are the demo staff list. On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain.";
 
   const links = el("div", "actions home-inline-actions");
   const audLink = document.createElement("a");
@@ -539,6 +590,7 @@ function limitsSection(): HTMLElement {
     "The browser prepares the staff list and keys, while scripts/pay-run.ts submits the Stellar testnet transactions.",
     "On-chain proofs from the confidential-token library are not yet zero-knowledge, so EriKan does not claim on-chain salary privacy.",
     "Accounts register under the published demo auditor key (auditor 0 on the shared testnet token), not a private employer auditor key.",
+    "Staff names and amounts in the December run are demo values. The accounts, transfers, and contract marks are on Stellar testnet.",
   ];
 
   for (const point of points) {

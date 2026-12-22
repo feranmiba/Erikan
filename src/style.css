@@ -662,6 +662,33 @@ button:disabled {
   padding-top: var(--space-2);
 }
 
+.home-chain-proof,
+.chain-record {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.home-chain-proof a,
+.chain-record a,
+.chain-line a {
+  overflow-wrap: anywhere;
+}
+
+.chain-line {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.chain-line a,
+.home-chain-proof a,
+.fact dd a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
 .home-panel-foot a,
 .home-step-link,
 .home-inline-actions a,
@@ -670,6 +697,12 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+}
+
+.home-ledger-panel .specimen a,
+.account a,
+.settings-note a {
+  overflow-wrap: anywhere;
 }
 
 .home-section {

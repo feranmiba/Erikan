@@ -46,12 +46,16 @@ type Views = {
 type ChainRun = {
   period: string;
   employer: string;
+  contractId?: string | null;
+  contractRunId?: number | null;
+  openRunTx?: string | null;
   employees: Array<{
     name: string;
     work: string;
     account: string;
     amount: string;
     transferTx: string | null;
+    markPaidTx?: string | null;
   }>;
 };
 
@@ -262,7 +266,7 @@ function homePage(): HTMLElement {
       payslipName = name;
     },
     renderLedger: ledger,
-    renderFacts: deskFacts,
+    renderFacts: homeFacts,
     tickPhrase,
     clerkMark,
   });
@@ -300,6 +304,20 @@ function nextJob(people: Person[]): { href: string; label: string; text: string 
     label: "Open Auditor",
     text: "Every line in this book is paid. Open Auditor to read the amounts.",
   };
+}
+
+function homeFacts(people: Person[]): HTMLElement {
+  if (people.length === 0 && chainRun) {
+    const facts = el("dl", "facts");
+    const paid = chainRun.employees.filter((employee) => employee.transferTx).length;
+    facts.append(
+      fact("People", String(chainRun.employees.length)),
+      fact("Joined", String(chainRun.employees.filter((employee) => employee.account).length)),
+      fact("Paid", String(paid)),
+    );
+    return facts;
+  }
+  return deskFacts(people);
 }
 
 function deskFacts(people: Person[]): HTMLElement {
@@ -392,6 +410,10 @@ function limitsPage(): HTMLElement {
     howBlock(
       "The auditor key is the published demo key",
       "Accounts are registered under auditor 0 on the shared testnet token. The employer does not hold a private auditor key.",
+    ),
+    howBlock(
+      "The December names and amounts are demo values",
+      "The staff names and amounts in the December run are demo values. The accounts, transfers, and contract marks are on Stellar testnet.",
     ),
   );
   const note = el("p", "quiet");
@@ -738,7 +760,10 @@ function runPage(): HTMLElement {
   const heading = el("h1");
   heading.textContent = "This run";
   const lede = el("p", "lede");
-  lede.textContent = `${book.period} pays lines that have an amount and an account, and that are not yet marked paid. Starting the script again skips anyone already paid.`;
+  lede.textContent =
+    book.people.length === 0 && chainRun
+      ? `This browser book is empty. The ${chainRun.period} testnet run below is the public record, with accounts and hashes you can open.`
+      : `${book.period} pays lines that have an amount and an account, and that are not yet marked paid. Starting the script again skips anyone already paid.`;
   const note = el("div", "note");
   const noteText = el("p");
   noteText.textContent =
@@ -793,11 +818,11 @@ function runPage(): HTMLElement {
   if (chainRun) {
     const chainNote = el("p", "quiet");
     const paid = chainRun.employees.filter((employee) => employee.transferTx).length;
-    chainNote.textContent = `The latest testnet run paid ${paid} of ${chainRun.employees.length} people. Open Auditor to read the amounts.`;
-    panel.append(chainNote);
+    chainNote.textContent = `The latest testnet run paid ${paid} of ${chainRun.employees.length} people. Names and amounts are the demo staff list. Each account, transfer, and contract mark can be opened on Stellar testnet.`;
+    panel.append(chainNote, chainRunRecord(chainRun));
   }
 
-  panel.append(ledger(markedPeople(), false));
+  if (book.people.length > 0) panel.append(ledger(markedPeople(), false));
   layout.append(intro, panel);
   return layout;
 }
@@ -855,18 +880,8 @@ function activityPage(): HTMLElement {
   } else {
     const summary = el("p", "quiet");
     const paid = chainRun.employees.filter((employee) => employee.transferTx).length;
-    summary.textContent = `${chainRun.period}. Employer ${chainRun.employer}. Paid ${paid} of ${chainRun.employees.length}.`;
-    panel.append(summary, paymentList(
-      chainRun.employees
-        .filter((employee) => employee.transferTx)
-        .map((employee) => ({
-          name: employee.name,
-          work: employee.work,
-          amount: employee.amount,
-          transferTx: employee.transferTx as string,
-        })),
-      true,
-    ));
+    summary.textContent = `${chainRun.period}. Paid ${paid} of ${chainRun.employees.length}. Names and amounts are the demo staff list.`;
+    panel.append(summary, chainRunRecord(chainRun));
     const unpaid = chainRun.employees.filter((employee) => !employee.transferTx);
     if (unpaid.length > 0) {
       const waiting = el("p", "quiet");
@@ -890,7 +905,7 @@ function settingsPage(): HTMLElement {
   panel.append(periodField());
   if (chainRun) {
     const employer = el("p", "quiet settings-note");
-    employer.textContent = `The latest testnet employer is ${chainRun.employer}.`;
+    employer.append(document.createTextNode("The latest testnet employer is "), explorerAccount(chainRun.employer), document.createTextNode("."));
     panel.append(employer);
   }
   const clearHeading = el("h2");
@@ -1024,7 +1039,7 @@ function auditorPage(): HTMLElement {
   heading.textContent = "What the auditor can read";
   const lede = el("p", "lede");
   lede.textContent =
-    "Payments from the latest run, opened from the chain events with the testnet demo auditor key. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this view does not claim that salaries are private on-chain.";
+    "Payments from the latest run, opened from the chain events with the testnet demo auditor key. Names and amounts are the demo staff list. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this view does not claim that salaries are private on-chain.";
   intro.append(heading, lede);
   const panel = el("section", "surface");
   if (!views) {
@@ -1045,7 +1060,7 @@ function payslipPage(): HTMLElement {
   heading.textContent = "One payslip";
   const lede = el("p", "lede");
   lede.textContent =
-    "Each employee’s key opens that employee’s payment. The same key does not open the other person’s amount.";
+    "Each employee’s key opens that employee’s payment. The same key does not open the other person’s amount. Names and amounts are the demo staff list; each transfer hash opens on Stellar testnet.";
   intro.append(heading, lede);
   const panel = el("section", "surface");
   if (!views) {
@@ -1088,6 +1103,73 @@ function payslipPage(): HTMLElement {
   }
   layout.append(intro, panel);
   return layout;
+}
+
+function explorerTx(hash: string, label: string): HTMLAnchorElement {
+  const link = document.createElement("a");
+  link.href = `https://stellar.expert/explorer/testnet/tx/${hash}`;
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  link.textContent = label;
+  return link;
+}
+
+function explorerAccount(account: string): HTMLAnchorElement {
+  const link = document.createElement("a");
+  link.href = `https://stellar.expert/explorer/testnet/account/${account}`;
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  link.textContent = account;
+  return link;
+}
+
+function chainRunRecord(run: ChainRun): HTMLElement {
+  const wrap = el("div", "chain-record");
+  const facts = el("dl", "facts");
+  facts.append(factNode("Employer", explorerAccount(run.employer)));
+  if (run.contractId) {
+    const contract = document.createElement("a");
+    contract.href = `https://lab.stellar.org/r/testnet/contract/${run.contractId}`;
+    contract.target = "_blank";
+    contract.rel = "noreferrer";
+    contract.textContent = run.contractId;
+    facts.append(factNode("Contract", contract));
+  }
+  if (run.openRunTx) facts.append(factNode("Open run", explorerTx(run.openRunTx, run.openRunTx)));
+  wrap.append(facts);
+
+  for (const employee of run.employees) {
+    const row = el("article", "chain-line");
+    const name = el("p", "name");
+    name.textContent = `${employee.name}, ${employee.work}`;
+    const amount = el("p", "amount");
+    amount.textContent = employee.amount;
+    const account = el("p", "account");
+    account.append(explorerAccount(employee.account));
+    row.append(name, amount, account);
+    if (employee.transferTx) {
+      const transfer = el("p", "quiet");
+      transfer.append(document.createTextNode("Transfer "), explorerTx(employee.transferTx, employee.transferTx));
+      row.append(transfer);
+    }
+    if (employee.markPaidTx) {
+      const mark = el("p", "quiet");
+      mark.append(document.createTextNode("Marked paid "), explorerTx(employee.markPaidTx, employee.markPaidTx));
+      row.append(mark);
+    }
+    wrap.append(row);
+  }
+  return wrap;
+}
+
+function factNode(labelText: string, value: HTMLElement): HTMLElement {
+  const row = el("div", "fact");
+  const label = el("dt");
+  label.textContent = labelText;
+  const amount = el("dd");
+  amount.append(value);
+  row.append(label, amount);
+  return row;
 }
 
 function paymentList(payments: PaymentView[], withLinks: boolean): HTMLElement {
