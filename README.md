@@ -129,11 +129,16 @@ Shared testnet token contracts used by the pay run:
 | --- | --- |
 | Upload wasm | [`dda06d262d07137690c2f684efb43063bfb4ef28e436352f318e7fdc40e15106`](https://stellar.expert/explorer/testnet/tx/dda06d262d07137690c2f684efb43063bfb4ef28e436352f318e7fdc40e15106) |
 | Deploy | [`48807536ef780133d795a68e0ac76c3d74e750ecb9914c2c82df459310b4706a`](https://stellar.expert/explorer/testnet/tx/48807536ef780133d795a68e0ac76c3d74e750ecb9914c2c82df459310b4706a) |
-| Open December run | [`10951b240b45347f2eafdc7f7a803231cd24eb2856bd0bc57c64c63a603e1461`](https://stellar.expert/explorer/testnet/tx/10951b240b45347f2eafdc7f7a803231cd24eb2856bd0bc57c64c63a603e1461) |
-| Pay Chioma Eze | [`d158d1e8ff858106045c94b36aa6a89adfbb028399dae0bac0d33832d2628af4`](https://stellar.expert/explorer/testnet/tx/d158d1e8ff858106045c94b36aa6a89adfbb028399dae0bac0d33832d2628af4) |
-| Mark Chioma Eze paid | [`10eddfddf9f2afe7a5290a7fa0383cab0e0c86f986a19b3b133abcca61413ca2`](https://stellar.expert/explorer/testnet/tx/10eddfddf9f2afe7a5290a7fa0383cab0e0c86f986a19b3b133abcca61413ca2) |
-| Pay Ibrahim Musa | [`0b29e685decb143ca13d962e958f7d3ccabcd0b424c1b36a104b9aaf7cb138bd`](https://stellar.expert/explorer/testnet/tx/0b29e685decb143ca13d962e958f7d3ccabcd0b424c1b36a104b9aaf7cb138bd) |
-| Mark Ibrahim Musa paid | [`bba186638f67bdf23078b80a6ba04477f56244d3d0b4cc6e313fab8c7f71bb30`](https://stellar.expert/explorer/testnet/tx/bba186638f67bdf23078b80a6ba04477f56244d3d0b4cc6e313fab8c7f71bb30) |
+| Open December 2026 run (Period 1 · Run `#1`) | [`10951b240b45347f2eafdc7f7a803231cd24eb2856bd0bc57c64c63a603e1461`](https://stellar.expert/explorer/testnet/tx/10951b240b45347f2eafdc7f7a803231cd24eb2856bd0bc57c64c63a603e1461) |
+| Pay Chioma Eze (Period 1) | [`d158d1e8ff858106045c94b36aa6a89adfbb028399dae0bac0d33832d2628af4`](https://stellar.expert/explorer/testnet/tx/d158d1e8ff858106045c94b36aa6a89adfbb028399dae0bac0d33832d2628af4) |
+| Mark Chioma Eze paid (Run `#1`) | [`10eddfddf9f2afe7a5290a7fa0383cab0e0c86f986a19b3b133abcca61413ca2`](https://stellar.expert/explorer/testnet/tx/10eddfddf9f2afe7a5290a7fa0383cab0e0c86f986a19b3b133abcca61413ca2) |
+| Pay Ibrahim Musa (Period 1) | [`0b29e685decb143ca13d962e958f7d3ccabcd0b424c1b36a104b9aaf7cb138bd`](https://stellar.expert/explorer/testnet/tx/0b29e685decb143ca13d962e958f7d3ccabcd0b424c1b36a104b9aaf7cb138bd) |
+| Mark Ibrahim Musa paid (Run `#1`) | [`bba186638f67bdf23078b80a6ba04477f56244d3d0b4cc6e313fab8c7f71bb30`](https://stellar.expert/explorer/testnet/tx/bba186638f67bdf23078b80a6ba04477f56244d3d0b4cc6e313fab8c7f71bb30) |
+| Open January 2027 run (Period 2 · Run `#10`, same staff & keys) | [`bf18ba07951ad509602b656abf191d20f4002dcf6302ad32924d3ba4bfe4c5ab`](https://stellar.expert/explorer/testnet/tx/bf18ba07951ad509602b656abf191d20f4002dcf6302ad32924d3ba4bfe4c5ab) |
+| Pay Chioma Eze (Period 2) | [`7ecb87c4b6de3c6ec42756e284a347333bb8d199546a478ba4474cf1d57dfdf5`](https://stellar.expert/explorer/testnet/tx/7ecb87c4b6de3c6ec42756e284a347333bb8d199546a478ba4474cf1d57dfdf5) |
+| Mark Chioma Eze paid (Run `#10`) | [`c21ae3b80a89bd34666533d319969a814f4a5753cd9fcc14530f38ecd4143a26`](https://stellar.expert/explorer/testnet/tx/c21ae3b80a89bd34666533d319969a814f4a5753cd9fcc14530f38ecd4143a26) |
+| Pay Ibrahim Musa (Period 2) | [`5d9430b69f91b110cb5a7985128097a573bada6806e44e0486e3b3e7f63a1043`](https://stellar.expert/explorer/testnet/tx/5d9430b69f91b110cb5a7985128097a573bada6806e44e0486e3b3e7f63a1043) |
+| Mark Ibrahim Musa paid (Run `#10`) | [`19f9c42f19c070685024e2b6e17222c2d54f026d9dfe1c21c5f7c5984e7791f5`](https://stellar.expert/explorer/testnet/tx/19f9c42f19c070685024e2b6e17222c2d54f026d9dfe1c21c5f7c5984e7791f5) |
 
 The contract tests cover a second mark, the wrong signer, a missing signature, an unknown line, a run that was never opened, duplicate line IDs, and storage lifetime after later ledgers.
 
