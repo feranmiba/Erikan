@@ -151,12 +151,16 @@ async function loadTransfers(run: VisitorRun): Promise<{ client: ChainClient; tr
     networkPassphrase: TESTNET.passphrase,
     contracts: TESTNET.contracts,
   });
+  const startLedger = await retainedStart(client, run.settlementFromLedger ?? run.fromLedger);
   const fetched = await fetchEvents(client, {
-    startLedger: await retainedStart(client, run.fromLedger),
+    startLedger,
     contractId: TESTNET.contracts.token,
   });
   const transfers = fetched.events.filter(
-    (event): event is TransferEvent => event.type === "transfer" && event.from === run.employer.publicKey,
+    (event): event is TransferEvent =>
+      event.type === "transfer" &&
+      event.from === run.employer.publicKey &&
+      (!run.settledToLedger || event.ledger <= run.settledToLedger),
   );
   return { client, transfers };
 }

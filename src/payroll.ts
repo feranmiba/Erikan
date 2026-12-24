@@ -34,6 +34,7 @@ import {
   readStatus,
 } from "./run-contract";
 import {
+  archiveVisitorRun,
   loadHistoryLedger,
   loadVisitorRun,
   rememberHistoryLedger,
@@ -63,6 +64,7 @@ export type PayrollPerson = {
 
 export type PayrollInput = {
   period: string;
+  cadence?: string;
   employer: string;
   people: PayrollPerson[];
 };
@@ -186,6 +188,10 @@ export async function runPayroll(
 
     const unpaid = run.employees.filter((employee) => !employee.transferTx);
     if (unpaid.length === 0) {
+      if (!run.settledToLedger) {
+        run.settledToLedger = await client.latestLedger();
+        saveVisitorRun(run);
+      }
       const after = await readStatus({
         contractId: TESTNET.paybookContractId,
         source: run.employer.publicKey,
@@ -266,9 +272,11 @@ export async function runPayroll(
       await employerEngine.sync();
     }
 
+    run.settledToLedger = await client.latestLedger();
+    saveVisitorRun(run);
     onEvent({
       kind: "done",
-      text: "Run complete. Run payroll again to see the paid lines skipped.",
+      text: "Run complete. Run payroll again to see the paid lines skipped, or start the next recurring period.",
       contractId: run.contractId ?? TESTNET.paybookContractId,
       openRunTx: run.openRunTx ?? null,
       skippedAll: false,
@@ -309,9 +317,19 @@ async function beginSettlement(
   input: PayrollInput,
 ): Promise<VisitorRun> {
   if (periodFamily(run.period) !== periodFamily(input.period)) {
-    run.settlementFromLedger = await client.latestLedger();
+    const latest = await client.latestLedger();
+    if (run.employees.some((employee) => employee.transferTx)) {
+      archiveVisitorRun({
+        ...run,
+        settledToLedger: run.settledToLedger ?? latest,
+        employees: run.employees.map((employee) => ({ ...employee })),
+      });
+    }
+    run.settlementFromLedger = latest;
+    run.settledToLedger = undefined;
   }
   run.period = input.period;
+  run.cadence = input.cadence ?? run.cadence;
   run.contractId = undefined;
   run.contractRunId = undefined;
   run.openRunTx = undefined;
@@ -366,7 +384,14 @@ async function createRun(
       markPaidTx: null,
     });
   }
-  const run: VisitorRun = { period: input.period, fromLedger, settlementFromLedger, employer, employees };
+  const run: VisitorRun = {
+    period: input.period,
+    cadence: input.cadence,
+    fromLedger,
+    settlementFromLedger,
+    employer,
+    employees,
+  };
   saveVisitorRun(run);
   onEvent({ kind: "step", text: `Employer account ${employer.publicKey}` });
   return run;

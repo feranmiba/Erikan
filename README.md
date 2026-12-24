@@ -8,14 +8,15 @@ This is a **testnet prototype**. On-chain proofs from the confidential-token lib
 
 ## What it does
 
-EriKan keeps a staff list for one pay period and pays the unpaid lines on Stellar testnet.
+EriKan keeps a recurring staff pay book and pays unpaid lines on Stellar testnet across one or more pay periods.
 
-- The employer writes each person’s name, work, and amount. The book can pay a fixed amount, or stream earned balances across a pay window.
-- Each person connects their Freighter wallet and joins. The book keeps the public account. The join record has no secret.
-- On a fixed run, **Run payroll** asks the employer’s Freighter wallet to sign, pays each unpaid line, and marks the line paid on the EriKan run contract.
+- The employer writes each person’s name, work, and amount, picks a **recurring cadence** (`Monthly`, `Bi-weekly`, `Weekly`, or `One-time`), and chooses **Fixed run** or **Streaming / Scheduled** accrual.
+- Each person connects their Freighter wallet and joins **once**. The book keeps only the public account and public viewing key (`pvk`). The join record has no secret.
+- On a fixed run, **Run payroll** asks the employer’s Freighter wallet to sign, pays each unpaid line, and marks the line paid on the EriKan Soroban run contract (`open_run` → confidential transfer → `mark_paid`).
 - On a streaming run, **Pay accrued now** sends what has vested. **Run full payroll** then sends only what is still owed.
 - A second press skips anyone already settled.
-- After a run in that browser, **Auditor** opens every amount. **Payslip** opens only the amount for a key held on that computer.
+- Once a period settles, **Start next period** archives the completed run, advances the period name and schedule window, resets unpaid status, and **reuses every joined employee’s Freighter account and viewing key** so the next period opens a fresh Soroban `run_id` without re-onboarding or double-paying.
+- After running one or more periods in that browser, **Activity**, **Auditor**, and **Payslip** let you switch between periods. **Auditor** opens every amount for the selected period; **Payslip** opens only the amount for a key held on that computer.
 
 The staff list and viewing keys stay in the browser that holds them. Wallet secrets stay in Freighter. Amounts from a browser run are not published on the site.
 
@@ -30,11 +31,12 @@ A judge can try the whole path on the live site. Cloning the repo is optional.
 Judges can use the live app with Freighter. No clone or secret is required.
 
 1. Open [erikan.vercel.app](https://erikan.vercel.app/) and click **Connect wallet** to connect Freighter on Stellar Testnet. (Book, Join, Run, Auditor, Payslip, Activity, and Settings stay hidden while no wallet is connected.) If this browser already has a book from an earlier visit, open **Settings** and clear it first.
-2. On **Book**, name the period and add two people manually (or import a `name,work,amount` CSV). Use small whole amounts, such as `1` and `2`. Leave the schedule on **Fixed run**, or switch to **Streaming / Scheduled** if you want to try accrual.
-3. Join each person. On one computer, open **Join**, pick the line, enter the wallet, connect Freighter, and press **Join with this wallet**. For a second computer, copy that person’s invite from **Book**, open it there, connect that person’s wallet, and paste the join record back into the employer’s book.
+2. On **Book**, name the period and add two people manually (or import a `name,work,amount` CSV). Use small whole amounts, such as `1` and `2`. Choose a recurring cadence (`Monthly`, `Bi-weekly`, `Weekly`, or `One-time`) and leave the mode on **Fixed run**, or switch to **Streaming / Scheduled** if you want to try accrual.
+3. Join each person once. On one computer, open **Join**, pick the line, enter the wallet, connect Freighter, and press **Join with this wallet**. For a second computer, copy that person’s invite from **Book**, open it there, connect that person’s wallet, and paste the join record back into the employer’s book.
 4. On **Run**, confirm the connected employer wallet is funded on Testnet (a one-click Friendbot helper is built into the page). On a fixed run, press **Run payroll**. On a streaming run, press **Pay accrued now**, then **Run full payroll** to send the remainder. Freighter asks the employer to sign. The page shows one live status sentence and progress bar. Each paid line updates in place and links to the transfer. The first run can take a few minutes while the browser builds proofs.
 5. Press the same pay button again. Anyone already settled is skipped. After an accrued payment, **Run full payroll** pays only the unpaid remainder.
-6. Open **Auditor** to read every amount from that run. Open **Payslip** on a computer that holds a person’s key, and optionally print or save a PDF receipt.
+6. **Try a recurring second period:** Click **Start next period** (on **Run** or **Book**). EriKan archives Period 1, advances the period name (e.g., `December 2026` → `January 2027`) and schedule dates, and keeps every joined wallet and viewing key intact. Press **Run payroll** again—EriKan syncs the employer’s confidential balance from earlier chain history, opens a new Soroban `run_id` via `open_run`, pays Period 2 without re-joining anyone, and skips already-paid lines on a repeat press.
+7. Open **Activity**, **Auditor**, and **Payslip**, and use the **Pay period** selector to inspect Period 1 and Period 2 separately (each period shows its own Soroban `run_id`, `open_run` tx, transfers, and decrypted amounts, with printable PDF receipts on **Payslip**).
 
 If a line has not joined, the pay run stops and names that person.
 
@@ -77,8 +79,8 @@ Home is the desk for the current period. An empty book stays empty until someone
 | Soroban run contract (`contracts/pay-run`) | Live on Testnet | Deployed at `CDIZ…NAG4`. Stores hashed line IDs, amount commitments, and idempotent `mark_paid` status. |
 | Confidential transfers | Live on Testnet (prototype) | Uses shared Stellar Testnet confidential token `CCHX…JWD5`. Proofs are built with `{ zk: false }`, so salaries are **not** zero-knowledge on-chain. |
 | Freighter wallet & access gating | Live | Employer and employees sign with Freighter; disconnecting hides Book, Join, Run, Auditor, Payslip, Activity, and Settings. |
-| Streaming & scheduled accrual pay | Live | Employers can set a pay window on Book to stream earned balances live with a countdown. **Pay accrued now** settles the vested whole amount. **Run full payroll** then pays only the remainder, from the same confidential history. |
-| Auditor & Payslip views + PDF receipt | Live | Decrypted locally in the browser using the demo auditor key (`auditor 0`) or the employee’s local viewing key. |
+| Recurring / Scheduled payroll | Live | Choose `Monthly`, `Bi-weekly`, `Weekly`, or `One-time` cadence on Book, paired with either Fixed or Streaming accrual. **Start next period** archives the settled run, advances the period/dates, reuses all joined wallets and viewing keys, and opens a fresh idempotent Soroban `run_id` while rebuilding the employer’s confidential balance from chain history. |
+| Auditor & Payslip views + PDF receipt | Live | Period-scoped decryption locally in the browser using the demo auditor key (`auditor 0`) or the employee’s local viewing key, with a period switcher across recurring runs. |
 | Homepage run preview & Privacy Lens | Simulated | Clearly labeled illustrative previews using fictional names (`Amina Bello`, `Kofi Mensah`, `Tunde Okafor`) and sample amounts. |
 
 ## Demo run
@@ -99,6 +101,12 @@ This repo has its own Soroban contract in `contracts/pay-run`. It records a pay 
 - `status` returns the paid and unpaid line IDs.
 
 The contract never stores a plain salary. It also cannot see whether a confidential transfer happened. The run checks the transfer event on chain, then calls `mark_paid`. A mark is a record of that check.
+
+### How recurring multi-period runs work on-chain
+
+1. **Period 1:** `open_run(employer, period_1, line_ids_1, commitments_1)` allocates `run_id = N`. Each employee receives a confidential transfer and `mark_paid(N, line_id, transfer_tx)`.
+2. **Start next period:** EriKan archives Period 1 locally (recording its `settlementFromLedger` and `settledToLedger` bounds), advances the period label and schedule window, and resets `paid = false` while keeping each employee’s registered Freighter account and viewing key (`pvk`).
+3. **Period 2:** `runPayroll` syncs the employer’s confidential token state from the earliest remembered `fromLedger` (preserving confidential balance continuity), starts payment counting from the new `settlementFromLedger` (so Period 1 transfers are never conflated with Period 2), and calls `open_run(employer, period_2, line_ids_2, commitments_2)` to allocate `run_id = N + 1` with fresh `lineSalt`s. Re-running Period 2 skips any line already marked paid under `run_id = N + 1`.
 
 The confidential transfers still use the shared testnet token contracts from the OpenZeppelin demo. EriKan does not rewrite that token.
 

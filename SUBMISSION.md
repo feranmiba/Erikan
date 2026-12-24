@@ -45,13 +45,15 @@ EriKan is a testnet pay book. An employer writes a staff list, each person joins
 
 ### Description
 
-EriKan is a Stellar testnet prototype for one pay period.
+EriKan is a Stellar testnet prototype for recurring and scheduled confidential payroll.
 
-The employer writes each person’s name, work, and amount (or imports a CSV). Each person connects their Freighter wallet and generates their local viewing key, either on the same computer or from an invite link on another computer. The book keeps only the public account and public viewing key. The join record has no secret.
+The employer writes each person’s name, work, and amount (or imports a CSV), picks a recurring cadence (`Monthly`, `Bi-weekly`, `Weekly`, or `One-time`), and chooses **Fixed run** or **Streaming / Scheduled** accrual. Each person connects their Freighter wallet and generates their local viewing key **once**, either on the same computer or from an invite link on another computer. The book keeps only the public account and public viewing key. The join record has no secret.
 
-A fixed run asks the employer’s connected Freighter wallet to sign, registers accounts that still need it, pays each unpaid line with the shared testnet confidential token, and marks that line paid on EriKan’s own Soroban run contract. A streaming run can pay the accrued whole amount first; **Run full payroll** then pays only the remainder. A second press skips anyone already settled.
+A fixed run asks the employer’s connected Freighter wallet to sign, registers accounts that still need it, pays each unpaid line with the shared testnet confidential token, and marks that line paid on EriKan’s own Soroban run contract (`open_run` → confidential transfer → `mark_paid`). A streaming run can pay the accrued whole amount first; **Run full payroll** then pays only the remainder. A second press skips anyone already settled.
 
-After a run, Auditor opens every amount from that run. Payslip opens only the payment for a key held on that computer and includes a printable PDF receipt. Amounts from a browser run are not published on the site. Disconnecting the wallet hides the book and all workspace views.
+When a period settles, **Start next period** archives that run, advances the period label and schedule window, and reuses every joined employee’s wallet and viewing key on a fresh Soroban `run_id`—so Period 2 runs confidentially with zero re-onboarding and zero double-paying.
+
+After running one or more periods, **Activity**, **Auditor**, and **Payslip** let you switch between periods. Auditor opens every amount for the selected period; Payslip opens only the payment for a key held on that computer and includes a printable PDF receipt. Amounts from a browser run are not published on the site. Disconnecting the wallet hides the book and all workspace views.
 
 This is a testnet prototype. On-chain proofs from the confidential-token library are built with `zk: false` and are not yet zero-knowledge, so EriKan does not claim that salaries are private on-chain. The run uses the published demo auditor key, auditor 0. Homepage previews are labeled illustrative simulations.
 
@@ -69,7 +71,7 @@ https://erikan.vercel.app/
 
 ### How judges should try it
 
-Open https://erikan.vercel.app/. Connect Freighter on Stellar Testnet. Add two people on Book with small whole amounts. Join each person, then press Run payroll. Press it again to see already-paid lines skipped. To try accrual, switch Book to Streaming / Scheduled, press Pay accrued now, then Run full payroll for the remainder. Open Auditor, then Payslip. On a fresh browser, Activity shows the December 2026 testnet hashes. Full steps are in the README under How to run.
+Open https://erikan.vercel.app/. Connect Freighter on Stellar Testnet. On Book, choose a recurring cadence (Monthly / Bi-weekly / Weekly) with Fixed or Streaming / Scheduled mode and add two people with small whole amounts. Join each person once, then press Run payroll (or Pay accrued now, then Run full payroll). Press it again to see already-paid lines skipped. Click **Start next period** to roll over to Period 2 reusing the same staff wallets and viewing keys, and run Period 2 on a new Soroban run ID. Switch between periods in Activity, Auditor, and Payslip. On a fresh browser, Activity shows the December 2026 testnet hashes. Full steps are in the README under How to run.
 
 ### Contract and transactions
 

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { CalendarClock, Clock, Radio } from "lucide-react";
+import { CalendarClock, Clock, Radio, Repeat } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -9,9 +10,11 @@ import {
   accrualProgress,
   accruedExact,
   accruedWhole,
+  cadenceLabel,
   defaultSchedule,
   formatCountdown,
   isAmount,
+  type PayCadence,
   type PayMode,
   type PaySchedule,
   type Person,
@@ -39,8 +42,10 @@ export function SchedulePanel({
   onChange?: (next: PaySchedule) => void;
 }) {
   const reduce = useReducedMotion();
-  const current = schedule ?? defaultSchedule("fixed");
+  const current = schedule ?? defaultSchedule("fixed", "monthly");
   const isStreaming = current.mode === "streaming";
+  const cadence: PayCadence = current.cadence ?? "monthly";
+  const isRecurring = cadence !== "one-time";
   const now = useLiveClock(isStreaming);
   const progress = accrualProgress(current, now);
   const pct = Math.round(progress * 1000) / 10;
@@ -49,7 +54,14 @@ export function SchedulePanel({
   const totalAccruedExact = people.reduce((sum, p) => sum + accruedExact(p.amount, progress), 0);
   const totalAccruedWhole = people.reduce((sum, p) => sum + accruedWhole(p.amount, progress), 0);
 
-  if (!editable && !isStreaming) return null;
+  if (!editable && !isStreaming && !isRecurring) return null;
+
+  const cadences: ReadonlyArray<{ value: PayCadence; label: string }> = [
+    { value: "one-time", label: "One-time" },
+    { value: "weekly", label: "Weekly" },
+    { value: "biweekly", label: "Bi-weekly" },
+    { value: "monthly", label: "Monthly" },
+  ];
 
   return (
     <div className="grid gap-4 rounded-xl border border-border/80 bg-background/70 p-4">
@@ -57,11 +69,19 @@ export function SchedulePanel({
         <div className="flex items-center gap-2">
           {isStreaming ? (
             <span className="live-dot shrink-0" aria-hidden="true" />
+          ) : isRecurring ? (
+            <Repeat className="size-4 text-primary" />
           ) : (
             <CalendarClock className="size-4 text-primary" />
           )}
           <span className="text-sm font-semibold text-foreground">
-            {isStreaming ? "Streaming & scheduled pay window" : "Pay schedule"}
+            {isRecurring
+              ? isStreaming
+                ? "Recurring & streaming payroll"
+                : "Recurring / Scheduled payroll"
+              : isStreaming
+                ? "Streaming & scheduled pay window"
+                : "Pay schedule"}
           </span>
         </div>
         {editable && onChange ? (
@@ -84,15 +104,51 @@ export function SchedulePanel({
             </TabsList>
           </Tabs>
         ) : (
-          <Badge
-            variant="outline"
-            className="gap-1.5 border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-          >
-            <Clock className="size-3" />
-            {formatCountdown(current.endAt, now)}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            {isRecurring && (
+              <Badge
+                variant="outline"
+                className="gap-1.5 border-primary/35 bg-primary/10 text-primary"
+              >
+                <Repeat className="size-3" />
+                {cadenceLabel(cadence)} recurring
+              </Badge>
+            )}
+            {isStreaming && (
+              <Badge
+                variant="outline"
+                className="gap-1.5 border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+              >
+                <Clock className="size-3" />
+                {formatCountdown(current.endAt, now)}
+              </Badge>
+            )}
+          </div>
         )}
       </div>
+
+      {editable && onChange && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-card/70 px-3 py-2">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Repeat className="size-3.5 text-primary" />
+            <span>Recurring cadence</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Recurring cadence">
+            {cadences.map((item) => (
+              <Button
+                key={item.value}
+                type="button"
+                size="sm"
+                variant={cadence === item.value ? "default" : "outline"}
+                className="h-7 rounded-full px-3 text-xs"
+                onClick={() => onChange({ ...current, cadence: item.value })}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {isStreaming ? (
         <>
@@ -169,12 +225,14 @@ export function SchedulePanel({
           <p className="text-xs text-muted-foreground">
             Earned balances stream continuously across the pay window. Freighter signs when you press{" "}
             <strong>Pay accrued now</strong> or <strong>Run full payroll</strong>, recording an idempotent checkpoint on the Soroban contract.
+            {isRecurring && " When this period settles, start the next period to reuse the same staff accounts and viewing keys on a new Soroban run ID."}
           </p>
         </>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Fixed mode pays each person’s full whole amount in one employer-signed run. Switch to{" "}
-          <strong>Streaming / Scheduled</strong> to track live vesting across a pay window and settle accrued balances early.
+          {isRecurring
+            ? `${cadenceLabel(cadence)} recurring payroll pays each person’s full whole amount in one employer-signed run. After a period settles, start the next period to reuse the same joined wallets and viewing keys on a fresh idempotent Soroban run.`
+            : "Fixed mode pays each person’s full whole amount in one employer-signed run. Switch to Streaming / Scheduled to track live vesting across a pay window and settle accrued balances early."}
         </p>
       )}
     </div>

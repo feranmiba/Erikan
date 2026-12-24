@@ -21,8 +21,11 @@ export type HeldKey = {
 
 export type PayMode = "fixed" | "streaming";
 
+export type PayCadence = "one-time" | "weekly" | "biweekly" | "monthly";
+
 export type PaySchedule = {
   mode: PayMode;
+  cadence?: PayCadence;
   startAt: string;
   endAt: string;
 };
@@ -40,14 +43,117 @@ function toLocalInputValue(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function defaultSchedule(mode: PayMode = "fixed"): PaySchedule {
+export function defaultSchedule(
+  mode: PayMode = "fixed",
+  cadence: PayCadence = "monthly",
+): PaySchedule {
   const now = new Date();
   const start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const end = new Date(now.getTime() + 23 * 24 * 60 * 60 * 1000);
   return {
     mode,
+    cadence,
     startAt: toLocalInputValue(start),
     endAt: toLocalInputValue(end),
+  };
+}
+
+export function cadenceLabel(cadence?: PayCadence): string {
+  switch (cadence) {
+    case "weekly":
+      return "Weekly";
+    case "biweekly":
+      return "Bi-weekly";
+    case "monthly":
+      return "Monthly";
+    case "one-time":
+      return "One-time";
+    default:
+      return "Monthly";
+  }
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+export function advancePeriodName(current: string, cadence: PayCadence = "monthly"): string {
+  const clean = current.trim().replace(/\s*·\s*Accrued \d+%$/, "");
+  if (cadence === "monthly" || cadence === "one-time") {
+    const monthMatch = clean.match(/^([A-Za-z]+)\s+(\d{4})$/);
+    if (monthMatch) {
+      const idx = MONTHS.findIndex((m) => m.toLowerCase() === monthMatch[1].toLowerCase());
+      if (idx !== -1) {
+        const year = Number(monthMatch[2]);
+        const nextIdx = (idx + 1) % 12;
+        const nextYear = idx === 11 ? year + 1 : year;
+        return `${MONTHS[nextIdx]} ${nextYear}`;
+      }
+    }
+  }
+  const cycleMatch = clean.match(/^(.*?)\s*·\s*Cycle\s+(\d+)$/i);
+  if (cycleMatch) {
+    return `${cycleMatch[1].trim()} · Cycle ${Number(cycleMatch[2]) + 1}`;
+  }
+  const hashMatch = clean.match(/^(.*?)\s+#(\d+)$/);
+  if (hashMatch) {
+    return `${hashMatch[1].trim()} #${Number(hashMatch[2]) + 1}`;
+  }
+  return `${clean} · Cycle 2`;
+}
+
+export function advanceScheduleWindow(
+  schedule: PaySchedule | undefined,
+  cadence: PayCadence = schedule?.cadence ?? "monthly",
+): PaySchedule {
+  const base = schedule ?? defaultSchedule("fixed", cadence);
+  const effectiveCadence = cadence === "one-time" ? "monthly" : cadence;
+  const startMs = Date.parse(base.startAt);
+  const endMs = Date.parse(base.endAt);
+  const prevEnd = Number.isFinite(endMs) ? new Date(endMs) : new Date();
+  const nextStart = new Date(prevEnd.getTime());
+  const nextEnd = new Date(prevEnd.getTime());
+
+  if (effectiveCadence === "weekly") {
+    nextEnd.setDate(nextEnd.getDate() + 7);
+  } else if (effectiveCadence === "biweekly") {
+    nextEnd.setDate(nextEnd.getDate() + 14);
+  } else {
+    nextEnd.setMonth(nextEnd.getMonth() + 1);
+  }
+
+  if (!Number.isFinite(startMs) || nextEnd.getTime() <= nextStart.getTime()) {
+    return defaultSchedule(base.mode, base.cadence ?? cadence);
+  }
+
+  return {
+    mode: base.mode,
+    cadence: base.cadence ?? cadence,
+    startAt: toLocalInputValue(nextStart),
+    endAt: toLocalInputValue(nextEnd),
+  };
+}
+
+export function rolloverBookForNextPeriod(book: Book): Book {
+  const cadence = book.schedule?.cadence ?? "monthly";
+  return {
+    period: advancePeriodName(book.period, cadence),
+    schedule: advanceScheduleWindow(book.schedule, cadence),
+    people: book.people.map((person) => ({
+      ...person,
+      paid: false,
+    })),
   };
 }
 
@@ -94,11 +200,16 @@ const emptyBook = (): Book => ({
   schedule: defaultSchedule("fixed"),
 });
 
+function isCadence(value: unknown): value is PayCadence {
+  return value === "one-time" || value === "weekly" || value === "biweekly" || value === "monthly";
+}
+
 function isSchedule(value: unknown): value is PaySchedule {
   if (!value || typeof value !== "object") return false;
   const s = value as PaySchedule;
   return (
     (s.mode === "fixed" || s.mode === "streaming") &&
+    (s.cadence === undefined || isCadence(s.cadence)) &&
     typeof s.startAt === "string" &&
     typeof s.endAt === "string"
   );

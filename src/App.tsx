@@ -16,6 +16,7 @@ import {
   Menu,
   Moon,
   Printer,
+  Repeat,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -91,11 +92,22 @@ import {
   type JoinInvite,
 } from "./invite";
 import { parseHash, titleFor, type Route } from "./routes";
-import { clearVisitorRun, loadVisitorRun, publicRun, type PublicRun } from "./run-store";
+import {
+  archiveVisitorRun,
+  clearArchivedRuns,
+  clearVisitorRun,
+  loadAllVisitorRuns,
+  loadVisitorRun,
+  publicRun,
+  type PublicRun,
+  type VisitorRun,
+} from "./run-store";
 import {
   accrualProgress,
   accruedExact,
   accruedWhole,
+  advancePeriodName,
+  cadenceLabel,
   clearBook,
   dropKey,
   isAmount,
@@ -103,6 +115,7 @@ import {
   loadBook,
   loadKeys,
   newId,
+  rolloverBookForNextPeriod,
   saveBook,
   saveKey,
   type Book,
@@ -203,6 +216,11 @@ export default function App() {
   const [faucetBusy, setFaucetBusy] = useState(false);
   const [faucetNote, setFaucetNote] = useState("");
   const [csvNote, setCsvNote] = useState("");
+  const [rolloverNote, setRolloverNote] = useState("");
+  const [selectedRunIdx, setSelectedRunIdx] = useState(0);
+  const [runHistoryVersion, setRunHistoryVersion] = useState(0);
+
+  const visitorRuns = useMemo(() => loadAllVisitorRuns(), [chainRun, runHistoryVersion, parsed.route]);
 
   const people = useMemo(() => markedPeople(book, chainRun, payrollPaid), [book, chainRun, payrollPaid]);
   const person = people.find((item) => item.id === parsed.personId);
@@ -282,6 +300,33 @@ export default function App() {
   function persistBook(next: Book) {
     saveBook(next);
     setBook(next);
+  }
+
+  function startNextPeriod() {
+    const current = loadVisitorRun();
+    if (current && current.employees.some((employee) => employee.transferTx)) {
+      archiveVisitorRun(current);
+    }
+    clearVisitorRun();
+    const nextBook = rolloverBookForNextPeriod(book);
+    persistBook(nextBook);
+    setPayrollLive({});
+    setPayrollPaid(new Set());
+    setPayrollDone("");
+    setPayrollNow("");
+    setPayrollError("");
+    setStaffError("");
+    setAuditorLines([]);
+    setAuditorError("");
+    setPayslipView(null);
+    setPayslipError("");
+    setSelectedRunIdx(0);
+    setRunHistoryVersion((v) => v + 1);
+    const joinedCount = nextBook.people.filter((p) => p.account).length;
+    setRolloverNote(
+      `Started ${nextBook.period}. Reused ${joinedCount} joined ${joinedCount === 1 ? "wallet" : "wallets"} and viewing keys — ready to run on a new Soroban run ID without re-joining.`,
+    );
+    void refreshChainRun(setChainRun);
   }
 
   async function copyInvite(person: Person) {
@@ -576,6 +621,7 @@ export default function App() {
       await runPayroll(
         {
           period: runPeriod,
+          cadence: book.schedule?.cadence ?? "monthly",
           employer: wallet,
           people: book.people.map((item) => {
             if (!item.account) throw new Error(`${item.name} has not joined yet.`);
@@ -631,6 +677,8 @@ export default function App() {
         },
       );
       setPayrollDone((current) => current || "The pay run finished.");
+      setRolloverNote("");
+      setRunHistoryVersion((v) => v + 1);
       await refreshChainRun(setChainRun);
     } catch (error) {
       setPayrollError(error instanceof Error ? error.message : "The pay run failed.");
@@ -640,8 +688,8 @@ export default function App() {
     }
   }
 
-  async function showAuditor() {
-    const visitor = loadVisitorRun();
+  async function showAuditor(targetRun?: VisitorRun) {
+    const visitor = targetRun ?? visitorRuns[selectedRunIdx] ?? loadVisitorRun();
     if (!visitor || auditorBusy) return;
     setAuditorBusy(true);
     setAuditorError("");
@@ -656,8 +704,8 @@ export default function App() {
     }
   }
 
-  async function showPayslip() {
-    const visitor = loadVisitorRun();
+  async function showPayslip(targetRun?: VisitorRun) {
+    const visitor = targetRun ?? visitorRuns[selectedRunIdx] ?? loadVisitorRun();
     const local = loadLocalInvite();
     const account = payslipAccount || payslipHolders(book, keys)[0]?.account || "";
     const holder =
@@ -890,6 +938,7 @@ export default function App() {
             bookFilter={bookFilter}
             copyNote={copyNote}
             csvNote={csvNote}
+            rolloverNote={rolloverNote}
             importText={importText}
             importError={importError}
             importBusy={importBusy}
@@ -897,6 +946,7 @@ export default function App() {
             payrollLive={payrollLive}
             onImportCsv={handleImportCsv}
             onSchedule={(schedule) => persistBook({ ...book, schedule })}
+            onNextPeriod={startNextPeriod}
             onPeriodBlur={(value) => {
               const next = value.trim();
               if (!next) {
@@ -975,10 +1025,13 @@ export default function App() {
             walletError={walletError}
             faucetBusy={faucetBusy}
             faucetNote={faucetNote}
+            rolloverNote={rolloverNote}
+            pastPeriodsCount={visitorRuns.length}
             onConnect={() => void connectEmployerOrEmployee()}
             onFundTestnet={() => void fundWalletViaFriendbot()}
             onRun={() => void startPayroll("full")}
             onRunAccrued={() => void startPayroll("accrued")}
+            onNextPeriod={startNextPeriod}
             onDownloadStaff={() => {
               const ready = staffReady(book);
               if (ready.error) {
@@ -992,29 +1045,50 @@ export default function App() {
         )}
         {parsed.route === "auditor" && (
           <AuditorPage
+            runs={visitorRuns}
+            selectedRunIdx={selectedRunIdx}
             busy={auditorBusy}
             error={auditorError}
             lines={auditorLines}
-            onOpen={() => void showAuditor()}
+            onSelectRun={(idx) => {
+              setSelectedRunIdx(idx);
+              setAuditorLines([]);
+              setAuditorError("");
+            }}
+            onOpen={(run) => void showAuditor(run)}
           />
         )}
         {parsed.route === "payslip" && (
           <PayslipPage
             book={book}
+            runs={visitorRuns}
+            selectedRunIdx={selectedRunIdx}
             keys={keys}
             account={payslipAccount}
             busy={payslipBusy}
             error={payslipError}
             view={payslipView}
+            onSelectRun={(idx) => {
+              setSelectedRunIdx(idx);
+              setPayslipView(null);
+              setPayslipError("");
+            }}
             onAccount={(value) => {
               setPayslipAccount(value);
               setPayslipView(null);
               setPayslipError("");
             }}
-            onOpen={() => void showPayslip()}
+            onOpen={(run) => void showPayslip(run)}
           />
         )}
-        {parsed.route === "activity" && <ActivityPage chainRun={chainRun} />}
+        {parsed.route === "activity" && (
+          <ActivityPage
+            chainRun={chainRun}
+            runs={visitorRuns}
+            selectedRunIdx={selectedRunIdx}
+            onSelectRun={setSelectedRunIdx}
+          />
+        )}
         {parsed.route === "settings" && (
           <SettingsPage
             book={book}
@@ -1035,11 +1109,15 @@ export default function App() {
             onClear={() => {
               clearBook();
               clearVisitorRun();
+              clearArchivedRuns();
               setBook(loadBook());
               setKeys(loadKeys());
               setChainRun(null);
               setAuditorLines([]);
               setPayslipView(null);
+              setRolloverNote("");
+              setSelectedRunIdx(0);
+              setRunHistoryVersion((v) => v + 1);
               setClearOpen(false);
               setBookQuery("");
               setBookFilter("all");
@@ -1060,7 +1138,12 @@ export default function App() {
           <div>
             <EriKanLogo showMeaning markSize={34} />
             <p className="mt-4 max-w-xl text-sm text-muted-foreground">
-              Each person joins with their own wallet. A stopped run skips anyone already paid.
+              Recurring confidential payroll on Stellar Testnet. On-chain proofs from the confidential-token library currently run with{" "}
+              <code className="cipher-mask">zk: false</code> and are not yet zero-knowledge.{" "}
+              <a className="underline underline-offset-4" href="https://developers.stellar.org/docs/build/apps/privacy" target="_blank" rel="noreferrer">
+                Privacy on Stellar
+              </a>
+              .
             </p>
           </div>
           <div className="grid grid-cols-2 gap-6">
@@ -1157,7 +1240,7 @@ function WalletGate({
             )}
             <Separator />
             <div className="grid gap-2 text-center text-xs text-muted-foreground">
-              <p className="font-medium text-foreground">Wallet setup</p>
+              <p className="font-medium text-foreground">Judge quick setup (Stellar Testnet)</p>
               <p>
                 1. Install{" "}
                 <a
@@ -1168,7 +1251,7 @@ function WalletGate({
                 >
                   Freighter wallet
                 </a>{" "}
-                and switch to <strong>Testnet</strong>. 2. Connect above. 3. Fund with one click on the Run page via Friendbot. 4. On Book, keep Fixed run or switch to Streaming / Scheduled. On Run, pay what has vested, then the remainder.
+                and switch to <strong>Testnet</strong>. 2. Connect above and fund with one click on Run via Friendbot. 3. On Book, choose a recurring cadence (Monthly / Bi-weekly / Weekly) with Fixed or Streaming / Scheduled mode and join 2 people. 4. Run Period 1, press again to verify idempotent skips, then click <strong>Start next period</strong> to run Period 2 reusing the same staff wallets and viewing keys on a new Soroban run ID.
               </p>
             </div>
           </CardContent>
@@ -1197,6 +1280,12 @@ function HomePage({
   const showPersonalBook = Boolean(wallet);
   const guarantees = [
     {
+      icon: Repeat,
+      badge: "Recurring",
+      title: "Repeat periods without re-joining",
+      body: "Set a monthly, bi-weekly, or weekly schedule. Each new period reuses every employee’s Freighter account and viewing key on a fresh Soroban run ID.",
+    },
+    {
       icon: ShieldCheck,
       badge: "Idempotent",
       title: "A stopped run does not pay twice",
@@ -1212,13 +1301,7 @@ function HomePage({
       icon: Eye,
       badge: "Role-scoped",
       title: "Each role reads its own view",
-      body: "Auditor opens every line for verification. An employee’s key opens only their own payslip.",
-    },
-    {
-      icon: Link2,
-      badge: "Verifiable",
-      title: "Every payment links to the chain",
-      body: "Each settled transfer and paid-mark links directly to Stellar for independent inspection.",
+      body: "Auditor opens every line per period. An employee’s key opens only their own payslip.",
     },
   ] as const;
 
@@ -1231,7 +1314,7 @@ function HomePage({
           <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
             {showPersonalBook && people.length > 0
               ? job.text
-              : "Watch a confidential Stellar pay run happen live. Each person joins with their own wallet. A streaming window can pay what has vested, then the remainder. If a run stops, the next press skips anyone already paid."}
+              : "Recurring and scheduled confidential payroll on Stellar Testnet. Each person joins once with their own wallet, streaming windows can pay accrued balances early, and every new period reuses the same staff and viewing keys on an idempotent Soroban run."}
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             {showPersonalBook ? (
@@ -1263,16 +1346,16 @@ function HomePage({
 
           <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border/70 pt-5 text-sm text-muted-foreground">
             <span className="flex items-center gap-1.5">
+              <Repeat className="size-4 text-primary" />
+              Recurring / Scheduled payroll
+            </span>
+            <span className="flex items-center gap-1.5">
               <ShieldCheck className="size-4 text-primary" />
               Idempotent Soroban guard
             </span>
             <span className="flex items-center gap-1.5">
               <KeyRound className="size-4 text-primary" />
               Local viewing keys
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Lock className="size-4 text-primary" />
-              Payslips stay with each person
             </span>
           </div>
         </Reveal>
@@ -1568,6 +1651,7 @@ function BookPage(props: {
   bookFilter: BookFilter;
   copyNote: string;
   csvNote: string;
+  rolloverNote: string;
   importText: string;
   importError: string;
   importBusy: boolean;
@@ -1575,6 +1659,7 @@ function BookPage(props: {
   payrollLive: Record<string, { state: string; tx?: string }>;
   onImportCsv: (text: string) => void;
   onSchedule: (schedule: PaySchedule) => void;
+  onNextPeriod: () => void;
   onPeriodBlur: (value: string) => void;
   onName: (value: string) => void;
   onWork: (value: string) => void;
@@ -1589,20 +1674,39 @@ function BookPage(props: {
   onRemove: (id: string) => void;
 }) {
   const waiting = props.book.people.filter((person) => !person.account);
+  const allPaid = props.people.length > 0 && props.people.every((person) => person.paid);
+  const nextPeriod = advancePeriodName(props.book.period, props.book.schedule?.cadence ?? "monthly");
   const csvInputRef = useRef<HTMLInputElement | null>(null);
   return (
     <PageLayout
       title="The book"
-      lede="Write who is to be paid, and how much. Each person joins with their own wallet. A line is paid once."
+      lede="Write who is to be paid, and how much. Each person joins with their own wallet. A line is paid once per period."
       note="The list stays in this browser. Copy an invite link for each person, then paste the join record they send back."
     >
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>{props.book.period}</CardTitle>
+          {props.people.length > 0 && (
+            <Button
+              type="button"
+              variant={allPaid ? "default" : "outline"}
+              size="sm"
+              className="gap-1.5 rounded-full"
+              onClick={props.onNextPeriod}
+            >
+              <Repeat className="size-3.5" />
+              Start next period ({nextPeriod})
+            </Button>
+          )}
         </CardHeader>
         <CardContent className="grid gap-6">
+          {props.rolloverNote && (
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-sm text-foreground">
+              {props.rolloverNote}
+            </div>
+          )}
           <Field label="Period" error={props.periodError}>
-            <Input defaultValue={props.book.period} onBlur={(event) => props.onPeriodBlur(event.target.value)} />
+            <Input key={props.book.period} defaultValue={props.book.period} onBlur={(event) => props.onPeriodBlur(event.target.value)} />
           </Field>
           <SchedulePanel
             schedule={props.book.schedule}
@@ -1930,10 +2034,13 @@ function RunPage(props: {
   walletError: string;
   faucetBusy: boolean;
   faucetNote: string;
+  rolloverNote: string;
+  pastPeriodsCount: number;
   onConnect: () => void;
   onFundTestnet: () => void;
   onRun: () => void;
   onRunAccrued: () => void;
+  onNextPeriod: () => void;
   onDownloadStaff: () => void;
 }) {
   if (props.book.people.length === 0) {
@@ -1959,6 +2066,9 @@ function RunPage(props: {
   }
 
   const heldPeople = props.book.people.filter((person) => props.keys[person.id]);
+  const allPaid = props.people.length > 0 && props.people.every((person) => person.paid);
+  const nextPeriod = advancePeriodName(props.book.period, props.book.schedule?.cadence ?? "monthly");
+  const cadence = props.book.schedule?.cadence ?? "monthly";
   return (
     <PageLayout
       title="This run"
@@ -1967,6 +2077,11 @@ function RunPage(props: {
     >
       <Card>
         <CardContent className="grid gap-4 pt-6">
+          {props.rolloverNote && (
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-sm text-foreground">
+              {props.rolloverNote}
+            </div>
+          )}
           <p className="text-sm text-muted-foreground">
             The first proof can take a minute while the proving files load. Amounts stay in this browser.
           </p>
@@ -2019,6 +2134,18 @@ function RunPage(props: {
             <Button variant="outline" disabled={props.payrollRunning} onClick={props.onDownloadStaff}>
               Download the staff list
             </Button>
+            {allPaid && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="gap-1.5"
+                disabled={props.payrollRunning}
+                onClick={props.onNextPeriod}
+              >
+                <Repeat className="size-4 text-primary" />
+                Start next period ({nextPeriod})
+              </Button>
+            )}
             {heldPeople.length > 0 && (
               <Button
                 variant="outline"
@@ -2067,6 +2194,28 @@ function RunPage(props: {
               />
             </motion.div>
           )}
+          {allPaid && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/[0.06] p-4">
+              <div className="grid gap-1">
+                <p className="text-sm font-semibold text-foreground">
+                  {props.book.period} is settled · Ready for {nextPeriod}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {cadenceLabel(cadence)} recurring cycle: starting {nextPeriod} archives this period, keeps all joined wallets and viewing keys, and opens a fresh idempotent Soroban run ID so nobody is paid twice.
+                  {props.pastPeriodsCount > 1 ? ` (${props.pastPeriodsCount} periods recorded in this browser.)` : ""}
+                </p>
+              </div>
+              <Button
+                type="button"
+                className="gap-1.5"
+                disabled={props.payrollRunning}
+                onClick={props.onNextPeriod}
+              >
+                <Repeat className="size-4" />
+                Start {nextPeriod}
+              </Button>
+            </div>
+          )}
           {props.payrollDone && <p className="text-muted-foreground">{props.payrollDone}</p>}
           {props.chainRun?.contractId && (
             <p className="text-sm text-muted-foreground">
@@ -2089,21 +2238,28 @@ function RunPage(props: {
 }
 
 function AuditorPage({
+  runs,
+  selectedRunIdx,
   busy,
   error,
   lines,
+  onSelectRun,
   onOpen,
 }: {
+  runs: VisitorRun[];
+  selectedRunIdx: number;
   busy: boolean;
   error: string;
   lines: Array<{ name: string; work: string; amount: string; transferTx: string }>;
-  onOpen: () => void;
+  onSelectRun: (idx: number) => void;
+  onOpen: (run: VisitorRun) => void;
 }) {
-  const visitor = loadVisitorRun();
+  const safeIdx = selectedRunIdx < runs.length ? selectedRunIdx : 0;
+  const visitor = runs[safeIdx] ?? null;
   return (
     <PageLayout
       title="What the auditor can read"
-      lede="The auditor key opens every amount from the chain events. Those amounts stay in this browser."
+      lede="The auditor key opens every amount from the chain events for the selected pay period. Those amounts stay in this browser."
     >
       <Card>
         <CardContent className="grid gap-4 pt-6">
@@ -2116,8 +2272,32 @@ function AuditorPage({
             </>
           ) : (
             <>
-              <p className="text-muted-foreground">Auditor opens every amount from this run. The opened amounts stay in this browser.</p>
-              <Button disabled={busy} onClick={onOpen}>
+              {runs.length > 1 && (
+                <Field label="Pay period">
+                  <Select
+                    value={String(safeIdx)}
+                    onValueChange={(value) => onSelectRun(Number(value))}
+                    disabled={busy}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {runs.map((run, idx) => (
+                        <SelectItem key={`${run.period}-${run.contractRunId ?? idx}`} value={String(idx)}>
+                          {run.period}
+                          {run.contractRunId ? ` · Run #${run.contractRunId}` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+              <p className="text-muted-foreground">
+                Auditor opens every amount from <strong>{visitor.period}</strong>
+                {visitor.contractRunId ? ` (Soroban run #${visitor.contractRunId})` : ""}. The opened amounts stay in this browser.
+              </p>
+              <Button disabled={busy} onClick={() => onOpen(visitor)}>
                 {busy ? "Opening…" : "Open the amounts"}
               </Button>
               {busy && <p aria-live="polite">Opening every amount from the chain events.</p>}
@@ -2143,26 +2323,34 @@ function AuditorPage({
 
 function PayslipPage({
   book,
+  runs,
+  selectedRunIdx,
   keys,
   account,
   busy,
   error,
   view,
+  onSelectRun,
   onAccount,
   onOpen,
 }: {
   book: Book;
+  runs: VisitorRun[];
+  selectedRunIdx: number;
   keys: Record<string, HeldKey>;
   account: string;
   busy: boolean;
   error: string;
   view: PayslipView | null;
+  onSelectRun: (idx: number) => void;
   onAccount: (value: string) => void;
-  onOpen: () => void;
+  onOpen: (run?: VisitorRun) => void;
 }) {
-  const visitor = loadVisitorRun();
+  const safeIdx = selectedRunIdx < runs.length ? selectedRunIdx : 0;
+  const visitor = runs[safeIdx] ?? null;
   const holders = payslipHolders(book, keys);
   const selected = account && holders.some((person) => person.account === account) ? account : holders[0]?.account ?? "";
+  const activePeriod = visitor?.period ?? book.period;
 
   return (
     <PageLayout
@@ -2187,6 +2375,27 @@ function PayslipPage({
             </>
           ) : (
             <>
+              {runs.length > 1 && (
+                <Field label="Pay period">
+                  <Select
+                    value={String(safeIdx)}
+                    onValueChange={(value) => onSelectRun(Number(value))}
+                    disabled={busy}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {runs.map((run, idx) => (
+                        <SelectItem key={`${run.period}-${run.contractRunId ?? idx}`} value={String(idx)}>
+                          {run.period}
+                          {run.contractRunId ? ` · Run #${run.contractRunId}` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
               <Field label="Payslip for">
                 <Select value={selected} onValueChange={onAccount} disabled={busy}>
                   <SelectTrigger className="w-full">
@@ -2201,7 +2410,7 @@ function PayslipPage({
                   </SelectContent>
                 </Select>
               </Field>
-              <Button disabled={busy} onClick={onOpen}>
+              <Button disabled={busy} onClick={() => onOpen(visitor ?? undefined)}>
                 {busy ? "Opening…" : "Open this payslip"}
               </Button>
               {busy && <p aria-live="polite">Opening this payment with the key held here.</p>}
@@ -2223,7 +2432,7 @@ function PayslipPage({
                           className="gap-1.5 border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                         >
                           <Unlock className="size-3.5" />
-                          Decrypted payslip · {book.period}
+                          Decrypted payslip · {activePeriod}
                         </Badge>
                       </div>
                       <div className="no-print flex items-center gap-2">
@@ -2276,19 +2485,48 @@ function PayslipPage({
   );
 }
 
-function ActivityPage({ chainRun }: { chainRun: PublicRun | null }) {
+function ActivityPage({
+  chainRun,
+  runs,
+  selectedRunIdx,
+  onSelectRun,
+}: {
+  chainRun: PublicRun | null;
+  runs: VisitorRun[];
+  selectedRunIdx: number;
+  onSelectRun: (idx: number) => void;
+}) {
+  const safeIdx = selectedRunIdx < runs.length ? selectedRunIdx : 0;
+  const activeRun: PublicRun | null = runs.length > 0 ? publicRun(runs[safeIdx]) : chainRun;
   return (
     <PageLayout
       title="Activity"
       lede={
-        loadVisitorRun()
-          ? "The run from this browser, with the transfer for each person who was paid."
-          : "The latest run, with the transfer for each person who was paid."
+        runs.length > 0
+          ? `${runs.length} ${runs.length === 1 ? "period" : "periods"} recorded in this browser, with each Soroban run ID and confidential transfer link.`
+          : "The latest testnet run, with the transfer and contract mark for each person who was paid."
       }
     >
       <Card>
         <CardContent className="grid gap-4 pt-6">
-          {!chainRun ? (
+          {runs.length > 1 && (
+            <Field label="Pay period">
+              <Select value={String(safeIdx)} onValueChange={(value) => onSelectRun(Number(value))}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {runs.map((run, idx) => (
+                    <SelectItem key={`${run.period}-${run.contractRunId ?? idx}`} value={String(idx)}>
+                      {run.period}
+                      {run.contractRunId ? ` · Run #${run.contractRunId}` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          {!activeRun ? (
             <>
               <p>No run is in this browser yet. Open Run to pay the staff list.</p>
               <Button asChild>
@@ -2297,16 +2535,32 @@ function ActivityPage({ chainRun }: { chainRun: PublicRun | null }) {
             </>
           ) : (
             <>
-              <p className="text-muted-foreground">
-                {chainRun.period}. Paid {chainRun.employees.filter((employee) => employee.transferTx).length} of {chainRun.employees.length}.
-              </p>
-              <p>
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span className="font-medium text-foreground">{activeRun.period}</span>
+                {activeRun.contractRunId != null && (
+                  <Badge variant="outline" className="cipher-mask">
+                    Soroban run #{activeRun.contractRunId}
+                  </Badge>
+                )}
+                <span>
+                  Paid {activeRun.employees.filter((employee) => employee.transferTx).length} of {activeRun.employees.length}.
+                </span>
+              </div>
+              {activeRun.openRunTx && (
+                <p className="text-sm">
+                  Open run tx:{" "}
+                  <a className="break-all underline" href={txUrl(activeRun.openRunTx)} target="_blank" rel="noreferrer">
+                    {activeRun.openRunTx}
+                  </a>
+                </p>
+              )}
+              <p className="text-sm">
                 Employer{" "}
-                <a className="break-all underline" href={`https://stellar.expert/explorer/testnet/account/${chainRun.employer}`} target="_blank" rel="noreferrer">
-                  {chainRun.employer}
+                <a className="break-all underline" href={`https://stellar.expert/explorer/testnet/account/${activeRun.employer}`} target="_blank" rel="noreferrer">
+                  {activeRun.employer}
                 </a>
               </p>
-              {chainRun.employees.map((employee) => (
+              {activeRun.employees.map((employee) => (
                 <div key={employee.account} className="border-b py-3 last:border-0">
                   <p className="font-medium">
                     {employee.name}, {employee.work}
@@ -2451,7 +2705,10 @@ function PersonPage({ person, chainRun }: { person?: Person; chainRun: PublicRun
 
 function HowPage() {
   return (
-    <PageLayout title="How a run works" lede="The employer keeps the book. Each person joins with their own wallet. Run payroll pays from the employer wallet. A streaming window can pay what has vested, then the remainder.">
+    <PageLayout
+      title="How a run works"
+      lede="The employer keeps the book and sets a recurring or one-time schedule. Each person joins once with their own wallet. Run payroll pays from the employer wallet, streaming windows can settle accrued pay early, and starting the next period reuses the same staff and viewing keys on a fresh Soroban run ID."
+    >
       <PathSteps detailed />
     </PageLayout>
   );
@@ -2459,8 +2716,10 @@ function HowPage() {
 
 function LimitsPage() {
   const items = [
-    ["The employer pays from a connected wallet", "Run payroll asks Freighter to sign. The book never holds the employer secret."],
-    ["The auditor can open every amount", "Auditor uses the auditor key for this token. An employee’s key opens only that employee’s payslip."],
+    ["Testnet prototype (zk: false)", "EriKan runs on Stellar Testnet using the shared confidential-token demo contracts. On-chain proofs currently run with zk: false and are not yet zero-knowledge, so EriKan does not claim salaries are private on-chain."],
+    ["The employer pays from a connected wallet", "Every fixed, streaming, or recurring period asks the employer’s Freighter wallet to sign. The book never holds the employer secret and does not auto-sign in the background."],
+    ["The auditor can open every amount", "Auditor uses the published demo auditor key (auditor 0) for this testnet token. An employee’s local viewing key opens only that employee’s payslip."],
+    ["Soroban run contract scope", "The EriKan run contract records hashed line IDs, amount commitments, and employer-signed paid marks per period. It cannot inspect confidential transfers directly; the run verifies each transfer on-chain before calling mark_paid."],
   ] as const;
 
   return (
@@ -2727,8 +2986,13 @@ function nextJob(people: Person[]): { href: string; label: string; text: string 
 }
 
 function markedPeople(book: Book, chainRun: PublicRun | null, payrollPaid: Set<string>): Person[] {
+  const samePeriod =
+    Boolean(chainRun) &&
+    chainRun!.period.replace(/\s*·\s*Accrued \d+%$/, "").trim() === book.period.trim();
   return book.people.map((person) => {
-    const paidOnChain = chainRun?.employees.some((employee) => employee.account === person.account && employee.transferTx);
+    const paidOnChain =
+      samePeriod &&
+      Boolean(chainRun?.employees.some((employee) => employee.account === person.account && employee.transferTx));
     const paidNow = Boolean(person.account && payrollPaid.has(person.account));
     return paidOnChain || paidNow ? { ...person, paid: true } : person;
   });
