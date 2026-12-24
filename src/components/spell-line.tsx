@@ -31,7 +31,7 @@ export function SpellLine() {
           className="gap-2 rounded-full border-primary/25 bg-card/80 px-3 py-1 text-xs font-medium text-foreground shadow-xs backdrop-blur"
         >
           <span className="live-dot" aria-hidden="true" />
-          Stellar Testnet · Soroban Confidential Payroll
+          Confidential payroll on Stellar
         </Badge>
       </div>
       <h1 className="text-4xl leading-[1.04] tracking-tight sm:text-5xl md:text-6xl lg:text-[4.25rem]">

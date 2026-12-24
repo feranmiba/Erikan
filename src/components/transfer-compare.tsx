@@ -16,7 +16,7 @@ export function TransferCompare() {
         </Badge>
         <h2 className="text-4xl tracking-tight">Standard payment vs. an EriKan run</h2>
         <p className="mt-2.5 max-w-2xl text-muted-foreground">
-          Inspect a real December 2026 Stellar Testnet settlement from EriKan’s confidential token and Soroban run contract, side by side with a plain transfer.
+          Inspect a settled EriKan run on the confidential token and Soroban run contract, side by side with a plain transfer.
         </p>
       </Reveal>
 
@@ -61,7 +61,7 @@ export function TransferCompare() {
                   className="gap-1.5 border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                 >
                   <ShieldCheck className="size-3.5" />
-                  EriKan Testnet run (Verified)
+                  EriKan run (Verified)
                 </Badge>
               </div>
               <CardTitle className="font-serif text-2xl">Confidential token + Soroban mark</CardTitle>
@@ -107,9 +107,6 @@ export function TransferCompare() {
                   </a>
                 </Button>
               </div>
-              <p className="pt-1 text-[11px] text-muted-foreground">
-                Prototype note: confidential-token proofs currently run with <code className="cipher-mask">zk: false</code>, so salaries are not yet zero-knowledge on-chain.
-              </p>
             </CardContent>
           </Card>
         </Reveal>

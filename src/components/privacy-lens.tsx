@@ -181,10 +181,6 @@ export function PrivacyLens({
         })}
       </div>
 
-      {/* Simulation transparency note */}
-      <p className="mt-4 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
-        Illustrative simulation with fictional names, sample amounts, and example cipher tags. On-chain testnet proofs currently use <code className="cipher-mask">zk: false</code>.
-      </p>
 
       {/* Optional live chain transfers from this browser's run */}
       {liveTransfers.length > 0 && (

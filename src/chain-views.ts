@@ -35,7 +35,7 @@ export async function openAuditorView(run: VisitorRun): Promise<AuditorLine[]> {
   const onChainAuditor = await client.auditorKey(TESTNET.auditorId);
   const derivedAuditor = auditorPublicKey(AUDITOR_SECRET);
   if (onChainAuditor.x !== derivedAuditor.x || onChainAuditor.y !== derivedAuditor.y) {
-    throw new Error("The published demo auditor key does not match auditor 0 on this token.");
+    throw new Error("The auditor key does not match auditor 0 on this token.");
   }
 
   const lines: AuditorLine[] = [];

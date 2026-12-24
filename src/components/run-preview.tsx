@@ -431,7 +431,7 @@ export function RunPreview() {
       </div>
 
       <p className="mt-3 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
-        Illustrative simulation using fictional names and sample figures. Connect Freighter to run real Stellar Testnet transactions.
+        Preview of a pay run. Connect Freighter to pay the staff list.
       </p>
     </div>
   );

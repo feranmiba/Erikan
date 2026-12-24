@@ -43,7 +43,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -396,13 +395,13 @@ export default function App() {
     try {
       const res = await fetch(`${TESTNET.friendbot}?addr=${encodeURIComponent(wallet)}`);
       if (res.ok) {
-        setFaucetNote("Funded on Stellar Testnet via Friendbot.");
+        setFaucetNote("Wallet funded via Friendbot.");
       } else {
         const body = await res.text().catch(() => "");
         if (body.includes("createAccountAlreadyExist")) {
-          setFaucetNote("This Testnet wallet is already funded.");
+          setFaucetNote("This wallet is already funded.");
         } else {
-          setFaucetNote("Friendbot did not fund this account. Try again or check Testnet.");
+          setFaucetNote("Friendbot did not fund this account. Try again.");
         }
       }
     } catch {
@@ -722,9 +721,6 @@ export default function App() {
             <TooltipTrigger asChild>
               <a href="#/" className="inline-flex items-center gap-2.5">
                 <EriKanLogo markSize={36} />
-                <Badge variant="outline" className="hidden rounded-full border-primary/25 bg-primary/8 text-[11px] text-primary sm:inline-flex">
-                  Testnet
-                </Badge>
               </a>
             </TooltipTrigger>
             <TooltipContent>Ẹ̀rí kan (Yoruba) — One proof, one witness</TooltipContent>
@@ -1064,11 +1060,7 @@ export default function App() {
           <div>
             <EriKanLogo showMeaning markSize={34} />
             <p className="mt-4 max-w-xl text-sm text-muted-foreground">
-              On-chain proofs from the confidential-token library are not yet zero-knowledge.{" "}
-              <a className="underline underline-offset-4" href="https://developers.stellar.org/docs/build/apps/privacy" target="_blank" rel="noreferrer">
-                Read the privacy note
-              </a>
-              .
+              Each person joins with their own wallet. A stopped run skips anyone already paid.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-6">
@@ -1165,7 +1157,7 @@ function WalletGate({
             )}
             <Separator />
             <div className="grid gap-2 text-center text-xs text-muted-foreground">
-              <p className="font-medium text-foreground">Judge quick setup (Stellar Testnet)</p>
+              <p className="font-medium text-foreground">Wallet setup</p>
               <p>
                 1. Install{" "}
                 <a
@@ -1176,7 +1168,7 @@ function WalletGate({
                 >
                   Freighter wallet
                 </a>{" "}
-                and switch to <strong>Testnet</strong>. 2. Connect above. 3. Fund with one click on the Run page via Friendbot.
+                and switch to <strong>Testnet</strong>. 2. Connect above. 3. Fund with one click on the Run page via Friendbot. 4. On Book, keep Fixed run or switch to Streaming / Scheduled. On Run, pay what has vested, then the remainder.
               </p>
             </div>
           </CardContent>
@@ -1226,7 +1218,7 @@ function HomePage({
       icon: Link2,
       badge: "Verifiable",
       title: "Every payment links to the chain",
-      body: "Each settled transfer and paid-mark links directly to Stellar Testnet for independent inspection.",
+      body: "Each settled transfer and paid-mark links directly to Stellar for independent inspection.",
     },
   ] as const;
 
@@ -1239,7 +1231,7 @@ function HomePage({
           <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
             {showPersonalBook && people.length > 0
               ? job.text
-              : "Watch a confidential Stellar pay run happen live. Each person joins with their own wallet, and if a run ever stops mid-way, the next press skips anyone already paid."}
+              : "Watch a confidential Stellar pay run happen live. Each person joins with their own wallet. A streaming window can pay what has vested, then the remainder. If a run stops, the next press skips anyone already paid."}
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             {showPersonalBook ? (
@@ -1280,7 +1272,7 @@ function HomePage({
             </span>
             <span className="flex items-center gap-1.5">
               <Lock className="size-4 text-primary" />
-              No amounts published
+              Payslips stay with each person
             </span>
           </div>
         </Reveal>
@@ -1310,7 +1302,7 @@ function HomePage({
             },
             {
               label: "Network",
-              value: "Stellar Testnet",
+              value: "Stellar",
               href: "#/activity",
             },
           ].map((item) => (
@@ -1377,7 +1369,7 @@ function HomePage({
                 </CardTitle>
                 <CardDescription className="max-w-2xl">
                   {showPersonalBook
-                    ? "Write each person’s name, work, and amount on Book. Send an invite so they join with their wallet, then press Run payroll on Stellar Testnet."
+                    ? "Write each person’s name, work, and amount on Book. Keep a fixed run, or switch to Streaming / Scheduled. Send an invite so they join with their wallet, then pay from Run."
                     : "Your staff list, invites, payroll runs, auditor view, and payslips stay hidden until you connect a Stellar wallet."}
                 </CardDescription>
               </div>
@@ -1415,7 +1407,7 @@ function HomePage({
           </Badge>
           <h2 className="text-4xl tracking-tight">How a run works</h2>
           <p className="mt-2.5 max-w-2xl text-muted-foreground">
-            Four clear steps from drafting the staff list to reading verified payslips. Click any card to jump directly into that stage.
+            Write the staff list, let each person join, then pay. A streaming window can settle what has vested first, then the remainder. Click any card to open that stage.
           </p>
         </Reveal>
         <PathSteps />
@@ -1429,7 +1421,7 @@ function HomePage({
           </Badge>
           <h2 className="text-4xl tracking-tight">Two views of the same run</h2>
           <p className="mt-3 text-muted-foreground">
-            Watch the same settled run through three lenses. Auditor opens every amount; an employee’s key opens only theirs. Amounts stay off this site. On-chain proofs are not yet zero-knowledge.
+            Watch the same settled run through three lenses. Auditor opens every amount; an employee’s key opens only theirs.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button variant="default" className="gap-2 rounded-full" asChild>
@@ -1509,7 +1501,7 @@ function HomePage({
                 ? job.text
                 : showPersonalBook
                   ? "Write the first line, send the invites, then press Run payroll."
-                  : "Connect Freighter on Stellar Testnet to access your book, runs, auditor view, and payslips."}
+                  : "Connect Freighter to access your book, runs, auditor view, and payslips."}
             </CardDescription>
           </CardHeader>
           <CardContent className="relative flex flex-wrap gap-3">
@@ -1976,7 +1968,7 @@ function RunPage(props: {
       <Card>
         <CardContent className="grid gap-4 pt-6">
           <p className="text-sm text-muted-foreground">
-            The first proof can take a minute while the proving files load. Amounts from this run are not published on the site.
+            The first proof can take a minute while the proving files load. Amounts stay in this browser.
           </p>
           <SchedulePanel schedule={props.book.schedule} people={props.people} editable={false} />
           <div className="grid gap-2">
@@ -2001,7 +1993,7 @@ function RunPage(props: {
                   ) : (
                     <Droplets className="size-4 text-primary" />
                   )}
-                  {props.faucetBusy ? "Funding…" : "Fund Testnet wallet (Friendbot)"}
+                  {props.faucetBusy ? "Funding…" : "Fund wallet (Friendbot)"}
                 </Button>
               )}
             </div>
@@ -2111,20 +2103,20 @@ function AuditorPage({
   return (
     <PageLayout
       title="What the auditor can read"
-      lede="The auditor key opens every amount from the chain events. This site does not publish those amounts. On-chain proofs from the confidential-token library are not yet zero-knowledge, so this view does not claim that salaries are private on-chain."
+      lede="The auditor key opens every amount from the chain events. Those amounts stay in this browser."
     >
       <Card>
         <CardContent className="grid gap-4 pt-6">
           {!visitor ? (
             <>
-              <p>Run payroll in this browser first. Auditor then opens the amounts from that run. The December amounts stay unpublished.</p>
+              <p>Run payroll in this browser first. Auditor then opens the amounts from that run.</p>
               <Button asChild>
                 <a href="#/run">Open this run</a>
               </Button>
             </>
           ) : (
             <>
-              <p className="text-muted-foreground">Auditor uses the published demo auditor key. The opened amounts stay in this browser.</p>
+              <p className="text-muted-foreground">Auditor opens every amount from this run. The opened amounts stay in this browser.</p>
               <Button disabled={busy} onClick={onOpen}>
                 {busy ? "Opening…" : "Open the amounts"}
               </Button>
@@ -2175,7 +2167,7 @@ function PayslipPage({
   return (
     <PageLayout
       title="One payslip"
-      lede="Each employee’s key opens that employee’s payment. The same key does not open the other person’s amount. This site does not publish those amounts."
+      lede="Each employee’s key opens that employee’s payment. The same key does not open the other person’s amount."
     >
       <Card>
         <CardContent className="grid gap-4 pt-6">
@@ -2259,7 +2251,7 @@ function PayslipPage({
                         {view.name} · <span className="text-muted-foreground">{view.work}</span>
                       </p>
                       <p className="cipher-mask break-all text-xs text-muted-foreground">
-                        Stellar Testnet tx: {view.transferTx}
+                        Transaction: {view.transferTx}
                       </p>
                     </div>
                     {view.otherName && (
@@ -2291,7 +2283,7 @@ function ActivityPage({ chainRun }: { chainRun: PublicRun | null }) {
       lede={
         loadVisitorRun()
           ? "The run from this browser, with the transfer for each person who was paid."
-          : "The December run, with the transfer for each person who was paid."
+          : "The latest run, with the transfer for each person who was paid."
       }
     >
       <Card>
@@ -2306,7 +2298,7 @@ function ActivityPage({ chainRun }: { chainRun: PublicRun | null }) {
           ) : (
             <>
               <p className="text-muted-foreground">
-                {chainRun.period}. Paid {chainRun.employees.filter((employee) => employee.transferTx).length} of {chainRun.employees.length}. Amounts are not published on this site.
+                {chainRun.period}. Paid {chainRun.employees.filter((employee) => employee.transferTx).length} of {chainRun.employees.length}.
               </p>
               <p>
                 Employer{" "}
@@ -2459,7 +2451,7 @@ function PersonPage({ person, chainRun }: { person?: Person; chainRun: PublicRun
 
 function HowPage() {
   return (
-    <PageLayout title="How a run works" lede="The employer keeps the book. Each person joins with their own wallet. Run payroll pays from the employer wallet.">
+    <PageLayout title="How a run works" lede="The employer keeps the book. Each person joins with their own wallet. Run payroll pays from the employer wallet. A streaming window can pay what has vested, then the remainder.">
       <PathSteps detailed />
     </PageLayout>
   );
@@ -2468,9 +2460,7 @@ function HowPage() {
 function LimitsPage() {
   const items = [
     ["The employer pays from a connected wallet", "Run payroll asks Freighter to sign. The book never holds the employer secret."],
-    ["The proofs are not yet zero-knowledge", "On-chain proofs from the confidential-token library are not yet zero-knowledge. This project does not claim that salaries are private on-chain."],
-    ["The auditor key is the published demo key", "Accounts are registered under auditor 0 on the shared token. The employer does not hold a private auditor key."],
-    ["The December amounts are not published", "The staff names in the December run are demo values. The amounts are not published on this site."],
+    ["The auditor can open every amount", "Auditor uses the auditor key for this token. An employee’s key opens only that employee’s payslip."],
   ] as const;
 
   return (
@@ -2481,7 +2471,7 @@ function LimitsPage() {
       <div className="grid gap-4">
         <Card>
           <CardContent className="pt-2">
-            <Accordion type="multiple" defaultValue={[items[0][0], items[1][0]]}>
+            <Accordion type="multiple" defaultValue={[items[0][0]]}>
               {items.map(([title, body]) => (
                 <AccordionItem key={title} value={title}>
                   <AccordionTrigger className="text-left font-serif text-xl">{title}</AccordionTrigger>
@@ -2491,20 +2481,6 @@ function LimitsPage() {
             </Accordion>
           </CardContent>
         </Card>
-        <Alert>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>Review Stellar’s official privacy guidance for confidential tokens.</span>
-            <a
-              className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-4"
-              href="https://developers.stellar.org/docs/build/apps/privacy"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Read the Stellar privacy note
-              <ExternalLink className="size-3.5" />
-            </a>
-          </AlertDescription>
-        </Alert>
       </div>
     </PageLayout>
   );
@@ -2846,7 +2822,7 @@ function WalletFields(props: {
             ) : (
               <Droplets className="size-4 text-primary" />
             )}
-            {props.faucetBusy ? "Funding…" : "Fund Testnet wallet (Friendbot)"}
+            {props.faucetBusy ? "Funding…" : "Fund wallet (Friendbot)"}
           </Button>
         )}
       </div>

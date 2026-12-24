@@ -74,10 +74,10 @@ export async function assertFunded(
     await server.getAccount(publicKey);
     return;
   } catch {
-    // Account does not exist on Testnet yet — try funding automatically via Friendbot.
+    // Account does not exist yet — try funding automatically via Friendbot.
   }
 
-  onStep("Funding this Testnet wallet via Friendbot…");
+  onStep("Funding this wallet via Friendbot…");
   try {
     const res = await fetch(`${TESTNET.friendbot}?addr=${encodeURIComponent(publicKey)}`);
     if (!res.ok) {
@@ -88,7 +88,7 @@ export async function assertFunded(
     }
     await server.getAccount(publicKey);
   } catch {
-    throw new Error("This wallet needs a Testnet XLM balance before it can join. Click “Fund Testnet wallet (Friendbot)” and try again.");
+    throw new Error("This wallet needs an XLM balance before it can join. Click “Fund wallet (Friendbot)” and try again.");
   }
 }
 
