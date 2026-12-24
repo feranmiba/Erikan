@@ -22,7 +22,8 @@ import registerCircuit from "stellar-confidential-token-sdk/circuits/register.js
 import transferCircuit from "stellar-confidential-token-sdk/circuits/transfer.json";
 import { ensureBrowserBackend } from "./bb-loader";
 import { AUDITOR_SECRET, TESTNET } from "./deployments";
-import { employerViewingSecret } from "./keys";
+import { employerViewingSecret, saveEmployerViewingSecret } from "./keys";
+import { loadKeys } from "./store";
 import { assertFunded } from "./register-account";
 import { walletSigner } from "./wallet";
 import {
@@ -35,6 +36,7 @@ import {
 } from "./run-contract";
 import {
   archiveVisitorRun,
+  loadAllVisitorRuns,
   loadHistoryLedger,
   loadVisitorRun,
   rememberHistoryLedger,
@@ -125,9 +127,9 @@ export async function runPayroll(
       run = await beginSettlement(client, run, input);
     }
 
-    const employerKeys = keysFor(run.employer, addrF);
+    let employerKeys = keysFor(run.employer, addrF);
     onEvent({ kind: "step", text: "Checking confidential accounts." });
-    await registerIfNeeded(client, registerProver, run.employer, employerKeys, onEvent);
+    employerKeys = await registerIfNeeded(client, registerProver, run.employer, employerKeys, addrF, onEvent);
     for (const employee of run.employees) {
       await registerEmployeeIfNeeded(client, employee, onEvent);
     }
@@ -439,21 +441,63 @@ function signerFor(party: RunParty): Signer {
   return walletSigner(party.publicKey);
 }
 
+function findMatchingLocalSecret(
+  publicKey: string,
+  targetX: bigint,
+  targetY: bigint,
+  addrF: bigint,
+): string | null {
+  const candidates = new Set<string>();
+  for (const held of Object.values(loadKeys())) {
+    if (held.publicKey === publicKey && held.sk) candidates.add(held.sk);
+  }
+  for (const past of loadAllVisitorRuns()) {
+    if (past.employer.publicKey === publicKey && past.employer.sk) candidates.add(past.employer.sk);
+    for (const emp of past.employees) {
+      if (emp.publicKey === publicKey && emp.sk) candidates.add(emp.sk);
+    }
+  }
+  for (const sk of candidates) {
+    try {
+      const pvk = deriveKeys(BigInt(sk), addrF).PVK;
+      if (pvk.x === targetX && pvk.y === targetY) return sk;
+    } catch {
+      // Skip malformed secret candidates.
+    }
+  }
+  return null;
+}
+
 async function registerIfNeeded(
   client: ChainClient,
   prover: ReturnType<typeof proverFromArtifact>,
   party: RunParty,
   keys: KeyPair,
+  addrF: bigint,
   onEvent: (event: PayrollEvent) => void,
-): Promise<void> {
-  if (await client.isRegistered(party.publicKey)) {
+): Promise<KeyPair> {
+  const existing = await client.confidentialBalance(party.publicKey);
+  if (existing) {
+    const onChain = existing.viewingPublicKey;
+    if (onChain.x !== keys.PVK.x || onChain.y !== keys.PVK.y) {
+      const recoveredSk = findMatchingLocalSecret(party.publicKey, onChain.x, onChain.y, addrF);
+      if (recoveredSk) {
+        party.sk = recoveredSk;
+        saveEmployerViewingSecret(party.publicKey, recoveredSk);
+        keys = deriveKeys(BigInt(recoveredSk), addrF);
+      } else {
+        throw new Error(
+          `This employer wallet (${party.publicKey.slice(0, 6)}…${party.publicKey.slice(-4)}) was already registered on the confidential token in another browser or session, so this browser does not hold its original viewing secret. Switch to a fresh Testnet account in Freighter (or open the browser where this wallet first registered), then run payroll again.`,
+        );
+      }
+    }
     onEvent({
       kind: "line",
       name: party.name,
       account: party.publicKey,
       state: "registered",
     });
-    return;
+    return keys;
   }
   onEvent({ kind: "step", text: `Registering ${party.name}.` });
   const witness = buildRegisterWitness(keys, party.publicKey);
@@ -473,6 +517,7 @@ async function registerIfNeeded(
     state: "registered",
     tx: result.hash,
   });
+  return keys;
 }
 
 async function employeeLineId(run: VisitorRun, employee: RunEmployee): Promise<Uint8Array> {
