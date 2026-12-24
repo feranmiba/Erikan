@@ -52,7 +52,8 @@ function confidentialStellarSdk(): Plugin {
       if (id !== VIRTUAL_STELLAR_SDK) return;
       const target = serve ? optimizedStellarSdkUrl() : confidentialStellarSdkEntry;
       return [
-        `import sdk from ${JSON.stringify(target)};`,
+        `import * as rawSdk from ${JSON.stringify(target)};`,
+        `const sdk = rawSdk && rawSdk.default && rawSdk.default.xdr ? rawSdk.default : rawSdk;`,
         "export default sdk;",
         ...confidentialStellarSdkExports.map(
           (name) => `export const ${name} = sdk[${JSON.stringify(name)}];`,
